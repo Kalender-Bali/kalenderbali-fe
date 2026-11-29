@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useReadQuery } from '@/lib/useReadQuery';
@@ -10,14 +10,13 @@ import type {
   PuraFinanceSummary,
   CreateFinanceEntryPayload,
   UpdateFinanceEntryPayload,
-  FinanceSubmission,
   PuraPiodalanRecord,
   PuraAcaraItem,
   PuraViewMode,
   CreatePiodalanPayload,
   CreateAcaraPayload,
-  PiodalanSubmission,
-  AcaraSubmission,
+  CreatePuraSubmissionPayload,
+  PuraSubmission,
 } from '../types/kelolaPura.types';
 import {
   fetchPuraList,
@@ -34,6 +33,9 @@ import {
   createFinanceEntry,
   updateFinanceEntry,
   deleteFinanceEntry,
+  createPuraSubmission,
+  fetchPuraSubmissions,
+  decidePuraSubmission,
 } from '../api/kelolaPuraApi';
 import { useAlertStore } from '@/stores/useAlertStore';
 
@@ -333,256 +335,51 @@ export function useFinanceMutations(puraId: number | string) {
   };
 }
 
-// ==============================================================================
-// 5. HOOK ANTREAN USULAN KAS (UNTUK MEMBER PREMIUM & ADMIN APPROVAL)
-// ==============================================================================
-
-const SUBMISSIONS_STORAGE_KEY = 'kalenderbali_finance_submissions';
-
-/**
- * useFinanceSubmissions mengelola usulan perubahan kas yang dikirimkan oleh Member (Premium):
- * - Member: Mengajukan usulan (tersimpan ke antrean 'pending')
- * - Admin: Melihat daftar usulan, dapat menyetujui (Approve) atau menolak (Reject)
- */
-export function useFinanceSubmissions(puraId?: number | string | null) {
-  const [submissions, setSubmissions] = useState<FinanceSubmission[]>(() => {
-    try {
-      const raw = localStorage.getItem(SUBMISSIONS_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
+export function usePuraSubmissionCreate(puraId: string | number) {
+  const attempt = useRef<{ content: string; id: string } | null>(null);
+  return useMutation({
+    mutationFn: (payload: CreatePuraSubmissionPayload) => {
+      const content = JSON.stringify([puraId, payload]);
+      if (attempt.current?.content !== content) {
+        attempt.current = { content, id: crypto.randomUUID() };
+      }
+      return createPuraSubmission(puraId, payload, attempt.current.id);
+    },
+    onSuccess: () => {
+      attempt.current = null;
+    },
   });
-
-  // Simpan perubahan antrean ke localStorage
-  const saveSubmissions = useCallback((newList: FinanceSubmission[]) => {
-    setSubmissions(newList);
-    try {
-      localStorage.setItem(SUBMISSIONS_STORAGE_KEY, JSON.stringify(newList));
-    } catch (e) {
-      console.error('Gagal menyimpan usulan kas ke localStorage:', e);
-    }
-  }, []);
-
-  // Filter usulan sesuai pura yang sedang dibuka (jika ada puraId)
-  const filteredSubmissions = useMemo(() => {
-    if (!puraId) return submissions;
-    return submissions.filter((s) => String(s.pura_id) === String(puraId));
-  }, [submissions, puraId]);
-
-  // Hitung jumlah usulan yang statusnya masih 'pending'
-  const pendingCount = useMemo(() => {
-    return filteredSubmissions.filter((s) => s.status === 'pending').length;
-  }, [filteredSubmissions]);
-
-  // Aksi 1: Member mengajukan usulan kas baru
-  const addSubmission = useCallback(
-    (submission: Omit<FinanceSubmission, 'id' | 'status' | 'created_at'>) => {
-      const newEntry: FinanceSubmission = {
-        ...submission,
-        id: `sub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        status: 'pending',
-        created_at: new Date().toISOString(),
-      };
-      const updated = [newEntry, ...submissions];
-      saveSubmissions(updated);
-      return newEntry;
-    },
-    [submissions, saveSubmissions]
-  );
-
-  // Aksi 2: Admin menyetujui usulan (Approve)
-  const markApproved = useCallback(
-    (submissionId: string) => {
-      const updated = submissions.map((s) =>
-        s.id === submissionId ? { ...s, status: 'approved' as const } : s
-      );
-      saveSubmissions(updated);
-    },
-    [submissions, saveSubmissions]
-  );
-
-  // Aksi 3: Admin menolak usulan (Reject)
-  const markRejected = useCallback(
-    (submissionId: string) => {
-      const updated = submissions.map((s) =>
-        s.id === submissionId ? { ...s, status: 'rejected' as const } : s
-      );
-      saveSubmissions(updated);
-    },
-    [submissions, saveSubmissions]
-  );
-
-  return {
-    submissions: filteredSubmissions,
-    allSubmissions: submissions,
-    pendingCount,
-    addSubmission,
-    markApproved,
-    markRejected,
-  };
 }
 
-// ==============================================================================
-// 6. HOOK ANTREAN USULAN PIODALAN & ACARA (MEMBER SUBMISSION & ADMIN APPROVAL)
-// ==============================================================================
-
-const PIODALAN_SUBMISSIONS_STORAGE_KEY = 'kalenderbali_piodalan_submissions';
-const ACARA_SUBMISSIONS_STORAGE_KEY = 'kalenderbali_acara_submissions';
-
-/**
- * usePiodalanSubmissions mengelola usulan siklus piodalan dan susunan acara yang diajukan oleh Member:
- * - Member: Mengajukan usulan odalan baru atau tahapan acara baru
- * - Admin: Meninjau daftar usulan komunitas, dapat menyetujui (Approve) atau menolak (Reject)
- */
-export function usePiodalanSubmissions(puraId?: number | string | null) {
-  const [piodalanSubmissions, setPiodalanSubmissions] = useState<PiodalanSubmission[]>(() => {
-    try {
-      const raw = localStorage.getItem(PIODALAN_SUBMISSIONS_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
+export function usePuraSubmissions(puraId: string | number, isAdmin: boolean) {
+  const authScope = useAuthQueryScope();
+  const queryClient = useQueryClient();
+  const { showAlert } = useAlertStore();
+  const queryKey = ['pura', 'submissions', String(puraId), authScope];
+  const query = useReadQuery({
+    queryKey,
+    queryFn: ({ signal }) => fetchPuraSubmissions(puraId, signal),
+    enabled: Boolean(puraId) && isAdmin,
+    meta: { authScoped: true },
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
-
-  const [acaraSubmissions, setAcaraSubmissions] = useState<AcaraSubmission[]>(() => {
-    try {
-      const raw = localStorage.getItem(ACARA_SUBMISSIONS_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
+  const review = useMutation({
+    mutationFn: ({ submission, approve }: { submission: PuraSubmission; approve: boolean }) =>
+      decidePuraSubmission(puraId, submission.id, approve),
+    onSuccess: async (_, { submission, approve }) => {
+      showAlert(approve ? 'Usulan disetujui.' : 'Usulan ditolak.');
+      if (!approve) return;
+      if (submission.kind === 'piodalan') {
+        await queryClient.invalidateQueries({ queryKey: ['pura', 'piodalans', String(puraId)] });
+      }
+      if (submission.kind === 'acara') {
+        await queryClient.invalidateQueries({ queryKey: ['piodalan', 'acaras', String(submission.payload.piodalan_id)] });
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
-
-  // Simpan perubahan usulan piodalan ke localStorage
-  const savePiodalanSubmissions = useCallback((newList: PiodalanSubmission[]) => {
-    setPiodalanSubmissions(newList);
-    try {
-      localStorage.setItem(PIODALAN_SUBMISSIONS_STORAGE_KEY, JSON.stringify(newList));
-    } catch (e) {
-      console.error('Gagal menyimpan usulan piodalan ke localStorage:', e);
-    }
-  }, []);
-
-  // Simpan perubahan usulan acara ke localStorage
-  const saveAcaraSubmissions = useCallback((newList: AcaraSubmission[]) => {
-    setAcaraSubmissions(newList);
-    try {
-      localStorage.setItem(ACARA_SUBMISSIONS_STORAGE_KEY, JSON.stringify(newList));
-    } catch (e) {
-      console.error('Gagal menyimpan usulan acara ke localStorage:', e);
-    }
-  }, []);
-
-  // Filter usulan sesuai pura yang sedang aktif
-  const filteredPiodalanSubmissions = useMemo(() => {
-    if (!puraId) return piodalanSubmissions;
-    return piodalanSubmissions.filter((s) => String(s.pura_id) === String(puraId));
-  }, [piodalanSubmissions, puraId]);
-
-  const filteredAcaraSubmissions = useMemo(() => {
-    if (!puraId) return acaraSubmissions;
-    return acaraSubmissions.filter((s) => String(s.pura_id) === String(puraId));
-  }, [acaraSubmissions, puraId]);
-
-  // Hitung jumlah usulan yang masih 'pending'
-  const pendingPiodalanCount = useMemo(() => {
-    return filteredPiodalanSubmissions.filter((s) => s.status === 'pending').length;
-  }, [filteredPiodalanSubmissions]);
-
-  const pendingAcaraCount = useMemo(() => {
-    return filteredAcaraSubmissions.filter((s) => s.status === 'pending').length;
-  }, [filteredAcaraSubmissions]);
-
-  // Aksi: Member mengajukan usulan odalan baru
-  const addPiodalanSubmission = useCallback(
-    (submission: Omit<PiodalanSubmission, 'id' | 'status' | 'created_at'>) => {
-      const newEntry: PiodalanSubmission = {
-        ...submission,
-        id: `sub_pio_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        status: 'pending',
-        created_at: new Date().toISOString(),
-      };
-      const updated = [newEntry, ...piodalanSubmissions];
-      savePiodalanSubmissions(updated);
-      return newEntry;
-    },
-    [piodalanSubmissions, savePiodalanSubmissions]
-  );
-
-  // Aksi: Member mengajukan usulan susunan acara baru
-  const addAcaraSubmission = useCallback(
-    (submission: Omit<AcaraSubmission, 'id' | 'status' | 'created_at'>) => {
-      const newEntry: AcaraSubmission = {
-        ...submission,
-        id: `sub_aca_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        status: 'pending',
-        created_at: new Date().toISOString(),
-      };
-      const updated = [newEntry, ...acaraSubmissions];
-      saveAcaraSubmissions(updated);
-      return newEntry;
-    },
-    [acaraSubmissions, saveAcaraSubmissions]
-  );
-
-  // Aksi: Admin menyetujui usulan odalan (Approve)
-  const markPiodalanApproved = useCallback(
-    (submissionId: string) => {
-      const updated = piodalanSubmissions.map((s) =>
-        s.id === submissionId ? { ...s, status: 'approved' as const } : s
-      );
-      savePiodalanSubmissions(updated);
-    },
-    [piodalanSubmissions, savePiodalanSubmissions]
-  );
-
-  // Aksi: Admin menolak usulan odalan (Reject)
-  const markPiodalanRejected = useCallback(
-    (submissionId: string) => {
-      const updated = piodalanSubmissions.map((s) =>
-        s.id === submissionId ? { ...s, status: 'rejected' as const } : s
-      );
-      savePiodalanSubmissions(updated);
-    },
-    [piodalanSubmissions, savePiodalanSubmissions]
-  );
-
-  // Aksi: Admin menyetujui usulan acara (Approve)
-  const markAcaraApproved = useCallback(
-    (submissionId: string) => {
-      const updated = acaraSubmissions.map((s) =>
-        s.id === submissionId ? { ...s, status: 'approved' as const } : s
-      );
-      saveAcaraSubmissions(updated);
-    },
-    [acaraSubmissions, saveAcaraSubmissions]
-  );
-
-  // Aksi: Admin menolak usulan acara (Reject)
-  const markAcaraRejected = useCallback(
-    (submissionId: string) => {
-      const updated = acaraSubmissions.map((s) =>
-        s.id === submissionId ? { ...s, status: 'rejected' as const } : s
-      );
-      saveAcaraSubmissions(updated);
-    },
-    [acaraSubmissions, saveAcaraSubmissions]
-  );
-
-  return {
-    piodalanSubmissions: filteredPiodalanSubmissions,
-    acaraSubmissions: filteredAcaraSubmissions,
-    pendingPiodalanCount,
-    pendingAcaraCount,
-    totalPendingCount: pendingPiodalanCount + pendingAcaraCount,
-    addPiodalanSubmission,
-    addAcaraSubmission,
-    markPiodalanApproved,
-    markPiodalanRejected,
-    markAcaraApproved,
-    markAcaraRejected,
-  };
+  return { query, review };
 }
 
 // ==============================================================================

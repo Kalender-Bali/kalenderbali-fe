@@ -17,6 +17,7 @@ const previousDocument = globalThis.document;
 globalThis.document = { body: {} };
 const { PengingatPiodalanResultDialog } = await server.ssrLoadModule('/src/features/pengingat/components/PengingatPiodalanResultDialog.tsx');
 const { PiodalanResultList } = await server.ssrLoadModule('/src/features/piodalan/components/PiodalanResultList.tsx');
+const { PiodalanSearchForm } = await server.ssrLoadModule('/src/features/piodalan/components/PiodalanSearchForm.tsx');
 const { PiodalanDetailModal } = await server.ssrLoadModule('/src/features/piodalan/components/PiodalanDetailModal.tsx');
 const { PiodalanPuraListModal } = await server.ssrLoadModule('/src/features/piodalan/components/PiodalanPuraListModal.tsx');
 const { fetchPiodalanResultCandidate } = await server.ssrLoadModule('/src/features/pengingat/api/pengingatPiodalanSource.ts');
@@ -37,6 +38,19 @@ const profile = { id: 21, name: 'Pura Satu', type: 'Umum', status: 'published', 
 const day = (tanggal = date, id = '21') => ({ tanggal, wewaran: group.wewaran, sasih: 'Kadasa', total_pura: 1, puras: [{ id, nama: id === '21' ? 'Pura Satu' : 'Pura Dua', tipe: 'Umum' }] });
 const [puraCandidate] = piodalanCandidates({ mode: 'pura', pura_id: '21', tahun: 2099 }, { schedules: [day()] }, profile, '2099-01-01');
 const queryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, refetchOnMount: false, gcTime: Infinity } } });
+
+test('dropdown wewaran menampilkan placeholder abu-abu yang tidak dapat dipilih', () => {
+  const client = queryClient();
+  try {
+    const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client }, React.createElement(PiodalanSearchForm, {
+      filter: { tab: 'wewaran', saptawara: '', pancawara: '', wuku: '', tahun: 2026 },
+    })));
+    for (const [id, label] of [['saptawara', 'Saptawara'], ['pancawara', 'Pancawara'], ['wuku', 'Wuku']]) {
+      assert.match(html, new RegExp(`<select id="select-${id}"[^>]*text-slate-400`));
+      assert.match(html, new RegExp(`<option value="" disabled="" selected="">Pilih ${label}</option>`));
+    }
+  } finally { client.clear(); }
+});
 
 function render({ policy = free, entries = [], guest = false, selectedDate = date, error = false, background = false, lockedPuraId, source, sourceError = false } = {}) {
   const auth = { ...initialAuth, isAuthenticated: !guest, user: guest ? null : { id: 'fixture', role: 'Guest' }, token: guest ? null : 'fixture-only' };
@@ -74,7 +88,10 @@ test('tanggal terisi, nama pengingat dan pura opsional, tanpa pura langsung dapa
   assert.match(html, /<option value="" selected="">Tanpa pura tertentu/);
   assert.match(html, /Pura Satu · Gianyar/);
   assert.match(html, /Pura Dua · Badung/);
-  assert.doesNotMatch(html, /required=""|<input[^>]*type="date"/);
+  const nameInput = html.match(/<input[^>]*placeholder="Contoh: Piodalan keluarga"[^>]*>/)?.[0];
+  assert.ok(nameInput);
+  assert.doesNotMatch(nameInput, /required=""/);
+  assert.doesNotMatch(html, /<select[^>]*required=""|<input[^>]*type="date"/);
   assert.doesNotMatch(html, /<button[^>]*disabled=""[^>]*>Simpan pengingat/);
   const [candidate] = privateCalendarCandidates('piodalan', { basis: 'tanggal', date }, [date], '2099-01-01');
   const payload = reminderCreatePayload({ ...candidate, repeat: false, alertDays: [1, 0] });
@@ -92,7 +109,8 @@ test('tanggal tanpa pura tetap sekali kejadian untuk Free maupun Premium', () =>
     assert.match(html, /H-3/);
     assert.match(html, /H-1/);
     assert.match(html, /Hari H/);
-    assert.doesNotMatch(html, /type="time"/);
+    assert.match(html, /Jam pengingat \(WITA\)/);
+    assert.match(html, /<input[^>]*type="time"[^>]*required[^>]*value="08:00"/);
   }
 });
 

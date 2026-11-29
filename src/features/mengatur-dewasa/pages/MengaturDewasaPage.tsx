@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { formatFullIndoDate, getIndoMonthName, getTodayWITA } from '@/features/kalender/utils/calendarUtils';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -12,11 +13,11 @@ import { MengaturDewasaHeader } from '../components/MengaturDewasaHeader';
 import { MengaturDewasaResults } from '../components/MengaturDewasaResults';
 import { MengaturDewasaSummary } from '../components/MengaturDewasaSummary';
 import { useDewasaActivities, useDewasaActivity, useDewasaCriteriaFields, useDewasaCriteriaOptions, useMengaturDewasaSearch } from '../hooks/useMengaturDewasaQueries';
-import type { CustomCriteriaDraft, DewasaCriteriaSummary, DewasaDateResult } from '../types/mengaturDewasa.types';
-import { buildActivitySearchRequest, buildCustomRules, buildCustomSearchRequest, readDewasaUrlContext, restoreCustomDraft, summarizeSearchCriteria } from '../utils/mengaturDewasaUtils';
+import type { CustomCriteriaDraft, DewasaActivitySummary, DewasaCriteriaSummary, DewasaDateResult } from '../types/mengaturDewasa.types';
+import { buildActivitySearchRequest, buildCustomRules, buildCustomSearchRequest, createCriteriaGroup, readDewasaUrlContext, restoreCustomDraft, summarizeSearchCriteria } from '../utils/mengaturDewasaUtils';
 
 const LOGIN_DRAFT_KEY = 'mengatur-dewasa:login-draft';
-const emptyCustom = (): CustomCriteriaDraft => ({ recommended: [], avoid: [] });
+const emptyCustom = (): CustomCriteriaDraft => ({ recommended: [createCriteriaGroup('ekawara')], avoid: [] });
 
 // Draft custom disimpan sementara di tab saat login, bukan disebarkan melalui URL.
 function readInitialForm(params: URLSearchParams, today: string) {
@@ -47,8 +48,18 @@ export default function MengaturDewasaPage() {
   const paramsKey = params.toString();
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [today] = useState(getTodayWITA);
-  const [form, setForm] = useState(() => readInitialForm(params, today));
+  const [form, setForm] = useState(() => {
+    const initial = readInitialForm(params, today);
+    if (initial.mode === 'activity' && !initial.activityId) {
+      const cached = queryClient.getQueryData<DewasaActivitySummary[]>(['mengatur-dewasa', 'activities']);
+      if (cached && cached.length > 0) {
+        initial.activityId = cached[0].id;
+      }
+    }
+    return initial;
+  });
   const [validationError, setValidationError] = useState<string | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [selectedResult, setSelectedResult] = useState<DewasaDateResult | null>(null);
@@ -58,13 +69,19 @@ export default function MengaturDewasaPage() {
   const writtenUrl = useRef<string | null>(null);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated && Boolean(state.token && state.user));
   const activities = useDewasaActivities();
-  const activityQuery = useDewasaActivity(form.mode === 'activity' ? form.activityId || null : null);
+  const effectiveActivityId = form.mode === 'activity'
+    ? (form.activityId && activities.data?.some((item) => item.id === form.activityId)
+        ? form.activityId
+        : (activities.data && activities.data.length > 0 ? activities.data[0].id : form.activityId))
+    : '';
+  const activityQuery = useDewasaActivity(form.mode === 'activity' ? effectiveActivityId || null : null);
   const fields = useDewasaCriteriaFields(form.mode === 'custom');
   const search = useMengaturDewasaSearch();
-  const activity = !activityQuery.isError && activityQuery.data?.id === form.activityId ? activityQuery.data : null;
+  const activity = !activityQuery.isError && activityQuery.data?.id === effectiveActivityId ? activityQuery.data : null;
 
   // Query tiap field referensi sekali, sekalipun dipakai di beberapa kelompok.
   const selectedFields = new Set([...form.custom.recommended, ...form.custom.avoid].flatMap((group) => group.items.map((item) => item.field)));
+  if (form.mode === 'custom') selectedFields.add('ekawara');
   const referenceFields = form.mode === 'custom' ? (fields.data ?? []).filter((field) => field.value_kind === 'reference_value' && selectedFields.has(field.field)).map((field) => field.field).sort() : [];
   const referenceQueries = useDewasaCriteriaOptions(referenceFields);
   const options = Object.fromEntries(referenceFields.map((field, index) => [field, referenceQueries[index]]));
@@ -112,32 +129,38 @@ export default function MengaturDewasaPage() {
 
   useEffect(() => {
     const year = Number(form.year);
-    const context = Number.isInteger(year) && year >= 1800 && year <= 2200 ? ` · ${getIndoMonthName(form.month)} ${year}` : '';
+    const context = form.month && Number.isInteger(year) && year >= 1800 && year <= 2200 ? ` · ${getIndoMonthName(form.month)} ${year}` : '';
     document.title = selectedResult ? `${formatFullIndoDate(selectedResult.tanggal)} · Mengatur Dewasa | Kalender Bali` : `Mengatur Dewasa${context} | Kalender Bali`;
   }, [form.month, form.year, selectedResult]);
 
   // Perubahan input membatalkan hasil sebelumnya agar tidak dipakai pada kriteria baru.
-  function updateForm(patch: Partial<typeof form>) {
+  function updateForm(patch: Partial<typeof form>, options?: { replace?: boolean }) {
     search.cancelSearch();
     setSelectedResult(null);
     setReminderOpen(false);
     setSubmittedCriteria(null);
     setValidationError(null);
     const next = { ...form, ...patch };
+    if (patch.mode === 'custom' && next.custom.recommended.length === 0 && next.custom.avoid.length === 0) {
+      next.custom = emptyCustom();
+    }
     setForm(next);
     if ('custom' in patch) return;
     // Input tahun yang belum lengkap tetap di state; URL hanya menerima tahun valid.
     const nextParams = new URLSearchParams(params);
     nextParams.set('mode', next.mode);
-    nextParams.set('month', String(next.month));
+    if (next.month) nextParams.set('month', String(next.month));
+    else nextParams.delete('month');
     const year = Number(next.year);
     if (Number.isInteger(year) && year >= 1800 && year <= 2200) nextParams.set('year', String(year));
-    if (next.mode === 'activity' && next.activityId) nextParams.set('activity', next.activityId);
+    else nextParams.delete('year');
+    const activeId = next.activityId || (next.mode === 'activity' ? effectiveActivityId : '');
+    if (next.mode === 'activity' && activeId) nextParams.set('activity', activeId);
     else nextParams.delete('activity');
     const nextKey = nextParams.toString();
     if (nextKey !== paramsKey) {
       writtenUrl.current = nextKey;
-      setParams(nextParams, { replace: 'year' in patch });
+      setParams(nextParams, { replace: options?.replace ?? ('year' in patch) });
     }
   }
 
@@ -145,7 +168,7 @@ export default function MengaturDewasaPage() {
     event.preventDefault();
     let request;
     if (form.mode === 'activity') {
-      request = buildActivitySearchRequest(form.activityId, form.month, Number(form.year));
+      request = buildActivitySearchRequest(effectiveActivityId, form.month, Number(form.year));
       if (!request || !activity || activityQuery.isError || activityQuery.isFetching || activity.rules.length === 0) return;
     } else {
       const built = buildCustomRules(form.custom, fields.isError ? [] : fields.data ?? [], valuesByField);
@@ -163,7 +186,7 @@ export default function MengaturDewasaPage() {
     if (!isAuthenticated) {
       // LoginPage kembali ke pathname ini. Draft custom disimpan per-tab dengan batas waktu.
       const draftParams = new URLSearchParams({ mode: form.mode, month: String(form.month), year: form.year });
-      if (form.mode === 'activity') draftParams.set('activity', form.activityId);
+      if (form.mode === 'activity') draftParams.set('activity', effectiveActivityId);
       else {
         try {
           window.sessionStorage.setItem(LOGIN_DRAFT_KEY, JSON.stringify({ createdAt: Date.now(), custom: form.custom }));
@@ -187,7 +210,7 @@ export default function MengaturDewasaPage() {
 
   return (
     <div className="space-y-6 pb-12">
-      <MengaturDewasaHeader today={today} />
+      <MengaturDewasaHeader />
       {sessionNotice && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">{sessionNotice}</div>}
       <MengaturDewasaForm
         mode={form.mode}
@@ -197,7 +220,7 @@ export default function MengaturDewasaPage() {
         customEditor={<CustomCriteriaEditor draft={form.custom} fields={fields.data ?? []} options={options} isLoading={fields.isLoading} error={fields.error} onRetry={() => void fields.refetch()} onChange={(custom) => updateForm({ custom })} />}
         activities={activities.data ?? []}
         activity={activity}
-        activityId={form.activityId}
+        activityId={effectiveActivityId}
         month={form.month}
         year={form.year}
         isActivitiesLoading={activities.isLoading}
@@ -213,16 +236,56 @@ export default function MengaturDewasaPage() {
         onSubmit={handleSubmit}
       />
 
-      {/* Tampilkan panel setelah pencarian dimulai; ringkasan memakai metadata respons backend. */}
-      {(search.isPending || search.error || search.data) && <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section aria-busy={search.isPending} className={`${search.data ? 'lg:col-span-8' : 'lg:col-span-12'} bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-7 shadow-xs`}>
-          <h2 className="text-xl sm:text-2xl font-bold text-[#0f172a] tracking-tight">Hasil pencarian</h2>
-          {search.isPending && <div className="mt-5 space-y-3 animate-pulse" aria-label="Mencari tanggal"><div className="h-5 w-44 bg-slate-100 rounded-xl" /><div className="h-20 bg-slate-100 rounded-xl" /></div>}
-          {!search.isPending && search.error && <div role="alert" className="mt-5 flex flex-wrap items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800"><AlertCircle className="w-5 h-5 shrink-0" /><div className="flex-1 min-w-0"><p className="text-sm font-bold">Gagal mencari tanggal</p><p className="mt-1 text-sm">{search.error.message}</p></div>{search.variables && <button type="button" onClick={() => { if (search.variables) search.mutate(search.variables); }} className="min-h-11 px-3 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-800 font-bold text-xs sm:text-sm cursor-pointer inline-flex items-center gap-2 [touch-action:manipulation]"><RefreshCw className="w-4 h-4" /> Coba lagi</button>}</div>}
-          {!search.isPending && search.data && <><p aria-live="polite" className="mt-2 text-sm text-slate-500"><span className="font-semibold tabular-nums">{search.data.meta.eligible_days}</span> tanggal memenuhi kriteria · {getIndoMonthName(form.month)} <span className="tabular-nums">{form.year}</span>{search.data.data.activity && ` · ${search.data.data.activity.name}`}</p><MengaturDewasaResults response={search.data} fields={fields.data ?? []} onSelect={setSelectedResult} />{search.variables && <Link to={`/kalender?date=${encodeURIComponent(search.variables.tanggal_mulai)}`} className="mt-5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-sm transition-colors inline-flex items-center justify-center [touch-action:manipulation]">Tampilkan kalender lengkap</Link>}</>}
-        </section>
-        {search.data && <div className="lg:col-span-4"><MengaturDewasaSummary response={search.data} criteria={submittedCriteria} /></div>}
-      </div>}
+      {/* Tampilkan panel setelah pencarian dimulai; hasil pencarian full-width dan card kriteria di bawahnya. */}
+      {(search.isPending || search.error || search.data) && (
+        <div className="space-y-6">
+          <section
+            aria-busy={search.isPending}
+            className="w-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-7 shadow-xs"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-xl sm:text-2xl font-bold text-[#0f172a] dark:text-white tracking-tight">Hasil pencarian</h2>
+              {!search.isPending && search.data && search.data.data.results.some((item) => item.status === 'eligible') && (
+                <span className="rounded-full border px-3 py-1 text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60">
+                  Memenuhi kriteria
+                </span>
+              )}
+            </div>
+            {search.isPending && (
+              <div className="mt-5 space-y-3 animate-pulse" aria-label="Mencari tanggal">
+                <div className="h-5 w-44 bg-slate-100 dark:bg-slate-800 rounded-xl" />
+                <div className="h-20 bg-slate-100 dark:bg-slate-800 rounded-xl" />
+              </div>
+            )}
+            {!search.isPending && search.error && (
+              <div role="alert" className="mt-5 flex flex-wrap items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800">
+                <AlertCircle className="w-5 h-5 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold">Gagal mencari tanggal</p>
+                  <p className="mt-1 text-sm">{search.error.message}</p>
+                </div>
+                {search.variables && (
+                  <button
+                    type="button"
+                    onClick={() => { if (search.variables) search.mutate(search.variables); }}
+                    className="min-h-11 px-3 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-800 font-bold text-xs sm:text-sm cursor-pointer inline-flex items-center gap-2 [touch-action:manipulation]"
+                  >
+                    <RefreshCw className="w-4 h-4" /> Coba lagi
+                  </button>
+                )}
+              </div>
+            )}
+            {!search.isPending && search.data && (
+              <MengaturDewasaResults response={search.data} fields={fields.data ?? []} eligibleOnly onSelect={setSelectedResult} />
+            )}
+          </section>
+
+          {/* Card kriteria pencarian dibuat dibawah card hasil pencarian */}
+          {search.data && (
+            <MengaturDewasaSummary response={search.data} criteria={submittedCriteria} />
+          )}
+        </div>
+      )}
       {selectedResult && (reminderOpen && reminderCandidate ? (
         <PengingatDewasaResultDialog candidate={reminderCandidate} onClose={closeReminder} />
       ) : (

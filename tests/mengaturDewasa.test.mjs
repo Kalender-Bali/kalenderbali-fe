@@ -24,6 +24,9 @@ after(async () => server.close());
 
 const { buildCustomRules, buildCustomSearchRequest, readDewasaUrlContext, restoreCustomDraft, summarizeSearchCriteria } = await server.ssrLoadModule('/src/features/mengatur-dewasa/utils/mengaturDewasaUtils.ts');
 const { MengaturDewasaResults } = await server.ssrLoadModule('/src/features/mengatur-dewasa/components/MengaturDewasaResults.tsx');
+const { MengaturDewasaForm } = await server.ssrLoadModule('/src/features/mengatur-dewasa/components/MengaturDewasaForm.tsx');
+const { MengaturDewasaSummary } = await server.ssrLoadModule('/src/features/mengatur-dewasa/components/MengaturDewasaSummary.tsx');
+const { CustomCriteriaEditor } = await server.ssrLoadModule('/src/features/mengatur-dewasa/components/CustomCriteriaEditor.tsx');
 const { getTodayWITA } = await server.ssrLoadModule('/src/features/kalender/utils/calendarUtils.ts');
 
 const fields = [
@@ -41,6 +44,35 @@ const draft = {
   avoid: [{ id: 'c', items: [item('4', 'lunar_event', 'Tilem')] }],
 };
 
+test('placeholder kegiatan berwarna abu-abu dan tidak dapat dipilih ketika belum ada pilihan', () => {
+  const html = renderToString(React.createElement(MengaturDewasaForm, {
+    mode: 'activity', activityId: '', activities: [{ id: '1', name: 'Pernikahan' }],
+    activity: null, month: 1, year: '2026',
+  }));
+  assert.match(html, /<select id="dewasa-activity"[^>]*required[^>]*class="[^"]*text-slate-400/);
+  assert.match(html, /<option value="" disabled=""[^>]*>Pilih kegiatan<\/option>/);
+});
+
+test('opsi pertama kegiatan dipilih sebagai nilai default dan placeholder dihilangkan', () => {
+  const html = renderToString(React.createElement(MengaturDewasaForm, {
+    mode: 'activity', activityId: '1', activities: [{ id: '1', name: 'Pernikahan' }, { id: '2', name: 'Membangun Rumah' }],
+    activity: null, month: 11, year: '2026',
+  }));
+  assert.doesNotMatch(html, /<option value="" disabled=""[^>]*>Pilih kegiatan<\/option>/);
+  assert.match(html, /<option value="1"[^>]*>Pernikahan<\/option>/);
+});
+
+test('bulan dan tahun awal menggunakan bulan dan tahun yang berjalan sekarang', () => {
+  assert.deepEqual(readDewasaUrlContext(new URLSearchParams(), '2026-11-06'), {
+    mode: 'activity', month: 11, year: '2026', activityId: '',
+  });
+  const html = renderToString(React.createElement(MengaturDewasaForm, {
+    mode: 'activity', activityId: '', activities: [], activity: null, month: 0, year: '',
+  }));
+  assert.match(html, /<option value="" disabled=""[^>]*>Pilih Bulan<\/option>/);
+  assert.match(html, /placeholder="Masukkan Tahun Target"/);
+});
+
 test('kelompok AND/OR dan avoid-only memakai kontrak backend', () => {
   const expected = {
     recommended_any: [
@@ -55,7 +87,7 @@ test('kelompok AND/OR dan avoid-only memakai kontrak backend', () => {
   });
   assert.deepEqual(buildCustomSearchRequest(expected, 2, 2028), {
     mode: 'custom', custom: expected, tanggal_mulai: '2028-02-01', tanggal_selesai: '2028-02-29',
-    include_rejected: true, include_calendar: true,
+    include_rejected: false, include_calendar: true,
   });
 });
 
@@ -106,23 +138,55 @@ test('ringkasan merekam kelompok request dan label yang digunakan saat submit', 
   assert.deepEqual(templateSummary.sections, [{ label: 'Mendukung', groups: [['A']] }, { label: 'Dihindari', groups: [['B']] }]);
 });
 
-test('hasil awal menyajikan tanggal eligible dan status lain sebagai filter', () => {
+test('card kriteria pencarian merender kriteria dan tanpa ringkasan analisis', () => {
   const response = {
-    data: { mode: 'custom', results: [
-      { tanggal: '2026-11-01', status: 'eligible', eligible: true, matched_recommended: [{ source: 'custom_criterion', recommendation: 'recommended', name: 'Luang', field: 'ekawara' }], matched_avoid: [] },
-      { tanggal: '2026-11-02', status: 'conflict', eligible: false, matched_recommended: [], matched_avoid: [] },
-      { tanggal: '2026-11-03', status: 'no_match', eligible: false, matched_recommended: [], matched_avoid: [] },
-    ] },
-    meta: { request_id: 'test', timezone: 'Asia/Makassar', rule_version: 'test', calendar_rule_version: 'test', master_data_version: 'test', evaluated_days: 3, eligible_days: 1, conflict_days: 1 },
+    data: { mode: 'activity', activity: { id: '1', name: 'Bhuta Yadnya' }, results: [] },
+    meta: { evaluated_days: 30, eligible_days: 1 },
+  };
+  const criteria = {
+    mode: 'activity',
+    sections: [
+      { label: 'Mendukung', groups: [['Amerta Dewa', 'Amerta Dewata']] },
+      { label: 'Dihindari', groups: [] },
+    ],
+  };
+  const html = renderToString(React.createElement(MengaturDewasaSummary, { response, criteria }));
+  assert.match(html, /Kriteria pencarian/);
+  assert.match(html, /Bhuta Yadnya/);
+  assert.match(html, /Mendukung/);
+  assert.match(html, /Amerta Dewa/);
+  assert.match(html, /Dihindari/);
+  assert.match(html, /anjuran/);
+  assert.match(html, /pantangan/);
+  assert.doesNotMatch(html, /Ringkasan analisis/);
+  assert.doesNotMatch(html, /hari dianalisis/);
+});
+
+test('hasil hanya menyajikan tanggal hari baik yang memenuhi kriteria (eligibleOnly)', () => {
+  const response = {
+    data: {
+      mode: 'custom', results: [
+        { tanggal: '2026-11-01', status: 'eligible', eligible: true, matched_recommended: [{ source: 'custom_criterion', recommendation: 'recommended', name: 'Luang', field: 'ekawara' }], matched_avoid: [] },
+        { tanggal: '2026-11-02', status: 'eligible', eligible: true, matched_recommended: [], matched_avoid: [] },
+        { tanggal: '2026-11-03', status: 'conflict', eligible: false, matched_recommended: [], matched_avoid: [] },
+        { tanggal: '2026-11-04', status: 'no_match', eligible: false, matched_recommended: [], matched_avoid: [] },
+      ]
+    },
+    meta: { request_id: 'test', timezone: 'Asia/Makassar', rule_version: 'test', calendar_rule_version: 'test', master_data_version: 'test', evaluated_days: 4, eligible_days: 2, conflict_days: 1 },
   };
   const html = renderToString(React.createElement(MengaturDewasaResults, { response, fields })).replaceAll('<!-- -->', '');
-  assert.match(html, /Memenuhi kriteria/);
-  assert.match(html, /Ada konflik/);
-  assert.match(html, /Tidak cocok/);
   assert.match(html, /1 November 2026/);
-  assert.match(html, /Ekawara: /);
-  assert.match(html, /Luang/);
-  assert.doesNotMatch(html, /2 November 2026/);
+  assert.match(html, /2 November 2026/);
+  assert.match(html, /text-rose-600[^>]*>Minggu/);
+  assert.match(html, /text-\[#0f172a\][^>]*>Senin/);
+  assert.match(html, /text-2xl sm:text-3xl/);
+  assert.doesNotMatch(html, /Lihat alasan/);
+  assert.match(html, /Detail tanggal/);
+  assert.match(html, /divide-y/);
+  assert.doesNotMatch(html, /border-t border-slate-100/);
+  assert.doesNotMatch(html, /<li[^>]*border-slate-200/);
+  assert.doesNotMatch(html, /3 November 2026/);
+  assert.doesNotMatch(html, /4 November 2026/);
 });
 
 test('Detail Tanggal menawarkan pengingat yang memakai tanggal terpilih dan kriteria sumber', async (t) => {
@@ -145,9 +209,11 @@ test('Detail Tanggal menawarkan pengingat yang memakai tanggal terpilih dan krit
   globalThis.document = { body: {} };
 
   const result = { tanggal: '2099-11-24', status: 'eligible', eligible: true, matched_recommended: [{ name: 'Dina Mandi' }], matched_avoid: [] };
-  const props = { result, fields, onClose() {} };
-  const detail = renderToString(React.createElement(MengaturDewasaDetailModal, { ...props, onAddReminder() {} }));
+  const props = { result, fields, onClose() { } };
+  const detail = renderToString(React.createElement(MengaturDewasaDetailModal, { ...props, onAddReminder() { } }));
   assert.match(detail, /Tambah pengingat/);
+  assert.match(detail, /Kriteria mendukung yang cocok/);
+  assert.match(detail, /Dina Mandi/);
   assert.doesNotMatch(detail, /Lihat di kalender lengkap/);
   assert.doesNotMatch(renderToString(React.createElement(MengaturDewasaDetailModal, props)), /Tambah pengingat/);
 
@@ -166,7 +232,7 @@ test('Detail Tanggal menawarkan pengingat yang memakai tanggal terpilih dan krit
   const scope = authQueryScope(auth);
   client.setQueryData(['reminders', scope], [{ kind: 'piodalan' }]);
   const renderDialog = () => renderToString(React.createElement(QueryClientProvider, { client },
-    React.createElement(MemoryRouter, {}, React.createElement(PengingatDewasaResultDialog, { candidate, onClose() {} }))));
+    React.createElement(MemoryRouter, {}, React.createElement(PengingatDewasaResultDialog, { candidate, onClose() { } }))));
 
   client.setQueryData(['reminder-policy', scope], { tier: 'Premium', maxPerFeature: 10, canRepeat: true });
   const form = renderDialog();
@@ -215,6 +281,61 @@ test('401 dari token lama tidak mengeluarkan sesi baru, tetapi token aktif tetap
   await assert.rejects(apiClient.get('/test-token'), (error) => error.status === 401);
   assert.equal(useAuthStore.getState().token, null);
   assert.equal(useAuthStore.getState().isAuthenticated, false);
+});
+
+test('kelompok kriteria dirender dalam card tanpa tag legend agar teks tidak terpotong, tombol hapus berwarna merah, dan tombol tambah berwarna hijau', () => {
+  const html = renderToString(React.createElement(CustomCriteriaEditor, {
+    draft,
+    fields,
+    options: {},
+    isLoading: false,
+    error: null,
+    onRetry() { },
+    onChange() { },
+  }));
+  assert.match(html, /Kelompok 1/);
+  assert.match(html, /role="group"/);
+  assert.match(html, /aria-label="Kelompok 1"/);
+  assert.doesNotMatch(html, /<legend/i);
+  assert.match(html, /aria-label="Hapus kriteria"[^>]*text-rose-600/);
+  assert.match(html, /text-rose-600[^>]*>.*?Hapus kelompok<\/button>/s);
+  assert.match(html, /bg-\[#0e9f90\][^>]*>.*?Tambah syarat dalam kelompok<\/button>/s);
+  assert.match(html, /bg-\[#0e9f90\][^>]*>.*?Tambah kelompok mendukung<\/button>/s);
+  assert.match(html, /bg-\[#0e9f90\][^>]*>.*?Tambah kelompok dihindari<\/button>/s);
+});
+
+test('form kriteria kelompok 1 memilih ekawara dan nilai Luang secara default serta menghilangkan opsi strip (-)', () => {
+  const optionsWithDash = {
+    ekawara: {
+      data: [
+        { id: '1', name: '-' },
+        { id: '9007199254740993', name: 'Luang' },
+      ],
+      isSuccess: true,
+      isLoading: false,
+      isError: false,
+    },
+  };
+  const testDraft = {
+    recommended: [{ id: 'group-1', items: [{ id: 'criteria-1', field: 'ekawara', value: '' }] }],
+    avoid: [],
+  };
+  const html = renderToString(React.createElement(CustomCriteriaEditor, {
+    draft: testDraft,
+    fields,
+    options: optionsWithDash,
+    isLoading: false,
+    error: null,
+    onRetry() {},
+    onChange() {},
+  }));
+  // Ekawara terseleksi
+  assert.match(html, /<option value="ekawara" selected="">Ekawara<\/option>/);
+  // Luang terseleksi sebagai nilai efektif
+  assert.match(html, /<option value="9007199254740993" selected="">Luang<\/option>/);
+  // Opsi "-" dihilangkan dari dropdown nilai
+  assert.doesNotMatch(html, /<option value="1">/);
+  assert.doesNotMatch(html, /<option[^>]*>-\s*<\/option>/);
 });
 
 test('pembatalan request tetap dikenali sebagai pembatalan Axios', async (t) => {

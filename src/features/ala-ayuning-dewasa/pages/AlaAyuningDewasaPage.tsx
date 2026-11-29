@@ -56,6 +56,7 @@ export default function AlaAyuningDewasaPage() {
     // Parameter aktif
     activeDate,
     queryDate,
+    todayWITA,
     queryName,
     queryMonth,
     queryYear,
@@ -138,8 +139,9 @@ export default function AlaAyuningDewasaPage() {
       <AlaAyuningSearchCard
         activeMode={activeMode}
         onModeChange={setSearchMode}
-        selectedDate={queryDate}
+        selectedDate={queryDate || todayWITA}
         onDateChange={handleSelectDate}
+        todayDate={todayWITA}
         selectedName={queryName}
         selectedMonth={queryMonth}
         selectedYear={queryYear}

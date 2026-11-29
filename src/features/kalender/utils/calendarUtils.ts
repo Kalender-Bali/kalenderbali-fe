@@ -642,6 +642,8 @@ export function extractMonthPiodalanSummary(
     dayNum: string;
     wukuTitle: string;
     count: number;
+    topTemples: string[];
+    tanggalFormatted: string;
   }[] = [];
 
   for (const day of monthDays) {
@@ -655,6 +657,8 @@ export function extractMonthPiodalanSummary(
         dayNum,
         wukuTitle: getDayWukuTitle(day),
         count: matched.length,
+        topTemples: matched.slice(0, 3).map((p) => p.name),
+        tanggalFormatted: formatFullIndoDate(day.tanggal),
       });
     }
   }
@@ -677,6 +681,9 @@ export function extractMonthPiodalanSummary(
         wukuTitle: d.wukuTitle,
         puraCountText: `${d.count} pura`,
         dateStr: d.dateStr,
+        tanggalFormatted: d.tanggalFormatted,
+        topTemples: d.topTemples,
+        totalPuras: d.count,
       });
     }
   }
@@ -707,6 +714,9 @@ export function extractMonthPiodalanSummary(
           wukuTitle: getDayWukuTitle(day),
           puraCountText: `${matched.length} pura${monthSuffix}`,
           dateStr: day.tanggal,
+          tanggalFormatted: formatFullIndoDate(day.tanggal),
+          topTemples: matched.slice(0, 3).map((p) => p.name),
+          totalPuras: matched.length,
         });
       }
     }

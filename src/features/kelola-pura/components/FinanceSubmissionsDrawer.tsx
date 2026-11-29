@@ -1,23 +1,20 @@
 import { Sparkles } from 'lucide-react';
-import { useAlertStore } from '@/stores/useAlertStore';
 import type { FinanceSubmission } from '../types/kelolaPura.types';
 import { formatDateWITA, formatRupiah } from '../utils/kelolaPuraUtils';
 
 interface FinanceSubmissionsDrawerProps {
   submissions: FinanceSubmission[];
-  onApprove: (id: string) => void;
-  onReject: (id: string) => void;
+  onDecide: (submission: FinanceSubmission, approve: boolean) => void;
+  isDeciding: boolean;
   onClose: () => void;
 }
 
 export function FinanceSubmissionsDrawer({
   submissions,
-  onApprove,
-  onReject,
+  onDecide,
+  isDeciding,
   onClose,
 }: FinanceSubmissionsDrawerProps) {
-  const { showAlert } = useAlertStore();
-
   return (
     <section
       aria-label="Tinjauan Usulan Catatan Kas Member"
@@ -53,12 +50,12 @@ export function FinanceSubmissionsDrawer({
               <div className="flex items-center justify-between gap-2">
                 <span
                   className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
-                    sub.entry_type === 'debit'
+                    sub.payload.entry_type === 'debit'
                       ? 'bg-emerald-50 text-emerald-800'
                       : 'bg-rose-50 text-rose-800'
                   }`}
                 >
-                  {sub.entry_type === 'debit' ? 'Usulan Kas Masuk' : 'Usulan Kas Keluar'}
+                  {sub.payload.entry_type === 'debit' ? 'Usulan Kas Masuk' : 'Usulan Kas Keluar'}
                 </span>
                 <span
                   className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -75,12 +72,12 @@ export function FinanceSubmissionsDrawer({
 
               <div className="text-xs space-y-0.5">
                 <p className="font-extrabold text-slate-900 tabular-nums">
-                  {formatRupiah(sub.amount)} · {sub.category_name}
+                  {formatRupiah(sub.payload.amount)} · {sub.label}
                 </p>
-                <p className="text-slate-600 italic">&ldquo;{sub.note}&rdquo;</p>
+                <p className="text-slate-600 italic">&ldquo;{sub.payload.note}&rdquo;</p>
                 <p className="text-[11px] text-slate-400">
                   Diajukan oleh: <span className="font-semibold">{sub.user_name}</span> (
-                  {sub.user_email}) · {formatDateWITA(sub.transaction_date)}
+                  {sub.user_email}) · {formatDateWITA(sub.payload.transaction_date)}
                 </p>
               </div>
 
@@ -88,18 +85,17 @@ export function FinanceSubmissionsDrawer({
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => onReject(sub.id)}
-                    className="min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-all cursor-pointer"
+                    onClick={() => onDecide(sub, false)}
+                    disabled={isDeciding}
+                    className="min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-all cursor-pointer disabled:opacity-50"
                   >
                     Tolak
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      onApprove(sub.id);
-                      showAlert('Usulan kas disetujui!');
-                    }}
-                    className="min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shadow-2xs transition-all cursor-pointer"
+                    onClick={() => onDecide(sub, true)}
+                    disabled={isDeciding}
+                    className="min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shadow-2xs transition-all cursor-pointer disabled:opacity-50"
                   >
                     Setujui Usulan
                   </button>

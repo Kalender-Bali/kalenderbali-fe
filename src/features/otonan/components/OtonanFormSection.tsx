@@ -59,7 +59,6 @@ export const OtonanFormSection: React.FC<OtonanFormSectionProps> = ({
 }) => {
   // Ambil tanggal hari ini dalam zona waktu WITA (UTC+8)
   const todayWITA = getTodayWITA();
-  const currentYear = parseInt(todayWITA.split('-')[0], 10) || 2026;
 
   // -------------------------------------------------------------------------
   // 1. STATE FORM LOKAL
@@ -75,13 +74,13 @@ export const OtonanFormSection: React.FC<OtonanFormSectionProps> = ({
   const [birthDateError, setBirthDateError] = useState<string | null>(null);
   const birthDate = birthDateDraft?.iso ?? linkedBirthDate ?? '';
   const invalidLinkedBirthDate = linkedBirthDate !== null && !isValidISODate(linkedBirthDate);
-  const [birthTime, setBirthTime] = useState<'before_06' | 'after_06'>(
-    activeParams?.sebelum_jam_6 ? 'before_06' : 'after_06'
+  const [birthTime, setBirthTime] = useState<'' | 'before_06' | 'after_06'>(
+    activeParams?.tipe_pencarian === 'tanggal_lahir' ? (activeParams.sebelum_jam_6 ? 'before_06' : 'after_06') : ''
   );
 
   // Input tahun target perhitungan (mendukung input pengetikan manual angka)
   const [targetYear, setTargetYear] = useState<number | string>(
-    activeParams?.tahun_target || currentYear
+    activeParams?.tahun_target ?? ''
   );
 
   // Input mode wewaran manual
@@ -138,7 +137,7 @@ export const OtonanFormSection: React.FC<OtonanFormSectionProps> = ({
         setBirthDateDraft(null);
         setBirthDateError(null);
       }
-      setBirthTime(activeParams.sebelum_jam_6 ? 'before_06' : 'after_06');
+      if (activeParams.tipe_pencarian === 'tanggal_lahir') setBirthTime(activeParams.sebelum_jam_6 ? 'before_06' : 'after_06');
       if (activeParams.tahun_target) setTargetYear(activeParams.tahun_target);
       if (activeParams.saptawara_id) setSaptawaraId(String(activeParams.saptawara_id));
       if (activeParams.pancawara_id) setPancawaraId(String(activeParams.pancawara_id));
@@ -243,11 +242,11 @@ export const OtonanFormSection: React.FC<OtonanFormSectionProps> = ({
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    // Resolusi tahun target menjadi angka valid (fallback ke tahun berjalan jika kosong)
     const parsedYear = typeof targetYear === 'number' ? targetYear : parseInt(targetYear, 10);
-    const finalTargetYear = !isNaN(parsedYear) && parsedYear > 0 ? parsedYear : currentYear;
+    if (!Number.isInteger(parsedYear) || parsedYear <= 0) return;
 
     if (activeTab === 'tanggal_lahir') {
+      if (!birthTime) return;
       const error = birthDateDraft === null && linkedBirthDate !== null
         ? (invalidLinkedBirthDate ? INVALID_BIRTH_DATE : null)
         : validateBirthDate(birthDate, todayWITA);
@@ -260,7 +259,7 @@ export const OtonanFormSection: React.FC<OtonanFormSectionProps> = ({
         tipe_pencarian: 'tanggal_lahir',
         tanggal_lahir: birthDate,
         sebelum_jam_6: birthTime === 'before_06',
-        tahun_target: finalTargetYear,
+        tahun_target: parsedYear,
       });
     } else {
       if (!saptawaraId || !pancawaraId || !wukuId || !isValidPawukon) return;
@@ -269,7 +268,7 @@ export const OtonanFormSection: React.FC<OtonanFormSectionProps> = ({
         saptawara_id: saptawaraId,
         pancawara_id: pancawaraId,
         wuku_id: wukuId,
-        tahun_target: finalTargetYear,
+        tahun_target: parsedYear,
       });
     }
   };
@@ -368,8 +367,10 @@ export const OtonanFormSection: React.FC<OtonanFormSectionProps> = ({
                     id="birth-time"
                     value={birthTime}
                     onChange={(e) => setBirthTime(e.target.value as 'before_06' | 'after_06')}
-                    className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-[#0f172a] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all appearance-none pr-10 cursor-pointer"
+                    required
+                    className={`w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-[#0f172a] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all appearance-none pr-10 cursor-pointer ${!birthTime ? 'text-slate-400! dark:text-slate-400!' : ''}`}
                   >
+                    <option value="" disabled>Pilih Waktu Lahir</option>
                     <option value="before_06">Sebelum 06.00</option>
                     <option value="after_06">Setelah 06.00</option>
                   </select>
@@ -394,7 +395,7 @@ export const OtonanFormSection: React.FC<OtonanFormSectionProps> = ({
                     value={targetYear}
                     onChange={handleYearChange}
                     onKeyDown={handleYearKeyDown}
-                    placeholder={String(currentYear)}
+                    placeholder="Masukkan Tahun Perhitungan"
                     required
                     maxLength={4}
                     className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-[#0f172a] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all tabular-nums"
@@ -532,7 +533,7 @@ export const OtonanFormSection: React.FC<OtonanFormSectionProps> = ({
                       value={targetYear}
                       onChange={handleYearChange}
                       onKeyDown={handleYearKeyDown}
-                      placeholder={String(currentYear)}
+                      placeholder="Masukkan Tahun Perhitungan"
                       required
                       maxLength={4}
                       className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-[#0f172a] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all tabular-nums"

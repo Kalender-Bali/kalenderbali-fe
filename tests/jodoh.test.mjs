@@ -6,13 +6,13 @@ import { createServer } from 'vite';
 
 /**
  * ============================================================================
- * TEST SUITE: RAMALAN JODOH (PAL SRI SEDANA)
+ * TEST SUITE: RAMALAN JODOH (TRIPRAMANA)
  * ============================================================================
  * Pengujian otomatis end-to-end unit & SSR komponen untuk fitur Ramalan Jodoh:
  *  1. Memverifikasi validasi payload masukan Diri & Pasangan (ISO YYYY-MM-DD).
  *  2. Menguji rendering SSR komponen JodohHero (Breadcrumb & Judul H1).
  *  3. Menguji rendering SSR komponen JodohFormSection (2 Kolom Diri vs Pasangan).
- *  4. Menguji rendering SSR komponen JodohResultSection (Hero Card, Skor %, 4 Tenung).
+ *  4. Menguji rendering SSR komponen JodohResultSection (profil dan narasi Tripramana).
  *  5. Menguji rendering SSR komponen JodohSkeleton (Zero Layout Shift).
  * ============================================================================
  */
@@ -64,83 +64,14 @@ const mockJodohData = {
     neptu: 14,
     urip_sadwara: 8,
   },
-  jatukarma: {
-    nama_tenung: 'Tenung Jatukarma',
-    siklus: 5,
-    sisa: 3,
-    nama_hasil: 'Peta',
-    keterangan: 'Sering bertengkar',
-    nilai: 45,
-  },
-  urip_catur: {
-    nama_tenung: 'Tenung Urip Catur',
-    siklus: 4,
-    sisa: 4,
-    nama_hasil: 'Punggel',
-    keterangan: 'Kehilangan rejeki atau mati salah satu',
-    nilai: 10,
-  },
-  urip_panca: {
-    nama_tenung: 'Tenung Urip Panca',
-    siklus: 5,
-    sisa: 3,
-    nama_hasil: 'Lara',
-    keterangan: 'Anggota rumah tangga dalam kesusahan atau kesulitan',
-    nilai: 40,
-  },
   tripramana: {
     nama_tenung: 'Tenung Tripramana',
     siklus: 16,
     sisa: 12,
-    nama_hasil: 'Sedana Nulus',
     keterangan: 'Sedana nulus, rezeki lancar/gampang',
-    nilai: 85,
   },
-  daftar_tenung: [
-    {
-      nama_tenung: 'Tenung Jatukarma',
-      siklus: 5,
-      sisa: 3,
-      nama_hasil: 'Peta',
-      keterangan: 'Sering bertengkar',
-      nilai: 45,
-    },
-    {
-      nama_tenung: 'Tenung Urip Catur',
-      siklus: 4,
-      sisa: 4,
-      nama_hasil: 'Punggel',
-      keterangan: 'Kehilangan rejeki atau mati salah satu',
-      nilai: 10,
-    },
-    {
-      nama_tenung: 'Tenung Urip Panca',
-      siklus: 5,
-      sisa: 3,
-      nama_hasil: 'Lara',
-      keterangan: 'Anggota rumah tangga dalam kesusahan atau kesulitan',
-      nilai: 40,
-    },
-    {
-      nama_tenung: 'Tenung Tripramana',
-      siklus: 16,
-      sisa: 12,
-      nama_hasil: 'Sedana Nulus',
-      keterangan: 'Sedana nulus, rezeki lancar/gampang',
-      nilai: 85,
-    },
-  ],
-  skor_akhir: 45.0,
-  status_code: 'KURANG_BERJODOH',
-  kesimpulan: 'Kurang Berjodoh',
   catatan_budaya:
-    'Petenungan Pal Sri Sedana merupakan khazanah kearifan lokal Wariga Bali sebagai pedoman mawas diri dan saling memahami watak.',
-  meta: {
-    timezone: 'Asia/Makassar',
-    tanggal_acuan: '2026-11-06',
-    rule_version: 'jodoh-1.0.0',
-    waktu_pergantian_hari: '06:00 WITA',
-  },
+    'Tenung Tripramana dapat menjadi sarana mawas diri dan saling memahami watak.',
 };
 
 // ----------------------------------------------------------------------------
@@ -198,7 +129,7 @@ test('JodohHero: merender judul H1, breadcrumb, dan tombol panduan dengan benar'
   const html = renderToString(React.createElement(JodohHero, { onOpenGuide: () => {} }));
 
   assert.ok(html.includes('Ramalan Jodoh'), 'Judul H1 Ramalan Jodoh harus dirender');
-  assert.ok(html.includes('Petenungan Pal Sri Sedana'), 'Label budaya harus dirender');
+  assert.doesNotMatch(html, /<span>Tenung Tripramana<\/span>/);
   assert.ok(html.includes('Panduan Petenungan'), 'Tombol Panduan harus dirender');
   assert.ok(html.includes('Wargabali'), 'Breadcrumb harus memuat Wargabali');
 });
@@ -222,7 +153,7 @@ test('JodohFormSection: merender form 2 kolom (Data Anda & Data Pasangan) serta 
   assert.ok(html.includes('Data Anda'), 'Header kolom Data Anda harus dirender');
   assert.ok(html.includes('Data Pasangan'), 'Header kolom Data Pasangan harus dirender');
   assert.ok(html.includes('Tukar Posisi'), 'Tombol Tukar Posisi harus dirender');
-  assert.ok(html.includes('Hitung Kecocokan'), 'Tombol Hitung Kecocokan harus dirender');
+  assert.ok(html.includes('Hitung Tripramana'), 'Tombol Hitung Tripramana harus dirender');
   assert.ok(html.includes('I Made Wijaya'), 'Input value Nama Diri harus terpasang');
   assert.ok(html.includes('Ni Luh Putu Ayu'), 'Input value Nama Pasangan harus terpasang');
 });
@@ -230,7 +161,7 @@ test('JodohFormSection: merender form 2 kolom (Data Anda & Data Pasangan) serta 
 // ----------------------------------------------------------------------------
 // BLOK 6: UJI RENDERING SSR KOMPONEN JodohResultSection
 // ----------------------------------------------------------------------------
-test('JodohResultSection: merender nama pasangan, skor 45%, kesimpulan, dan 4 metode tenung', () => {
+test('JodohResultSection: menampilkan narasi dan rincian Tripramana saja', () => {
   const html = renderToString(
     React.createElement(JodohResultSection, {
       result: mockJodohData,
@@ -238,27 +169,14 @@ test('JodohResultSection: merender nama pasangan, skor 45%, kesimpulan, dan 4 me
     })
   );
 
-  // Verifikasi nama dan skor
   assert.ok(html.includes('I Made Wijaya'), 'Nama Diri harus tampil di hasil');
   assert.ok(html.includes('Ni Luh Putu Ayu'), 'Nama Pasangan harus tampil di hasil');
-  assert.ok(html.includes('45%'), 'Skor persentase 45% harus tampil');
-  assert.ok(html.includes('Kurang Berjodoh'), 'Badge kesimpulan Kurang Berjodoh harus tampil');
-
-  // Verifikasi weton kedua pihak
   assert.ok(html.includes('Saniscara Umanis'), 'Weton Saniscara Umanis harus tampil');
-  assert.ok(html.includes('14'), 'Neptu 14 harus tampil');
-
-  // Verifikasi 4 metode tenung
-  assert.ok(html.includes('Tenung Jatukarma'), 'Metode Jatukarma harus tampil');
-  assert.ok(html.includes('Peta'), 'Arketipe Peta harus tampil');
-  assert.ok(html.includes('Tenung Urip Catur'), 'Metode Urip Catur harus tampil');
-  assert.ok(html.includes('Punggel'), 'Arketipe Punggel harus tampil');
-  assert.ok(html.includes('Tenung Urip Panca'), 'Metode Urip Panca harus tampil');
-  assert.ok(html.includes('Lara'), 'Arketipe Lara harus tampil');
-  assert.ok(html.includes('Tenung Tripramana'), 'Metode Tripramana harus tampil');
-  assert.ok(html.includes('Sedana Nulus'), 'Arketipe Sedana Nulus harus tampil');
-
-  // Verifikasi tombol salin ringkasan & catatan budaya
+  assert.doesNotMatch(html, /Tenung Jatukarma|Tenung Urip Catur|Tenung Urip Panca|45%|Kurang Berjodoh/);
+  assert.match(html, /Hasil Tenung Tripramana/);
+  assert.match(html, /Sedana nulus, rezeki lancar\/gampang/);
+  assert.match(html, /Jumlah gabungan: 44/);
+  assert.match(html, /Sisa pembagian 16: 12/);
   assert.ok(html.includes('Salin Ringkasan'), 'Tombol Salin Ringkasan harus ada');
   assert.ok(html.includes('Catatan Filosofis'), 'Box Catatan Filosofis harus ada');
 });
@@ -275,16 +193,17 @@ test('JodohSkeleton: merender atribut aksesibilitas aria-busy untuk mencegah CLS
 });
 
 // Uji lokasi aksi dan data kartu tanpa menjalankan ulang perhitungan Jodoh.
-test('JodohResultSection: tombol berbagi hanya ada di Tripramana meski urutan daftar berubah', () => {
-  const result = { ...mockJodohData, daftar_tenung: [...mockJodohData.daftar_tenung].reverse() };
+test('JodohResultSection: menampilkan kondisi 16 saat sisa pembagian nol dan satu tombol berbagi', () => {
+  const result = {
+    ...mockJodohData,
+    diri: { ...mockJodohData.diri, neptu: 10, urip_sadwara: 6 },
+    pasangan: { ...mockJodohData.pasangan, neptu: 10, urip_sadwara: 6 },
+    tripramana: { ...mockJodohData.tripramana, sisa: 16, keterangan: 'Memperoleh kebahagiaan/kesenangan' },
+  };
   const html = renderToString(React.createElement(JodohResultSection, { result }));
-  const button = 'aria-label="Bagikan Kartu Tenung Tripramana"';
-
-  assert.equal(html.split(button).length - 1, 1);
-  assert.ok(html.indexOf('Tenung Tripramana</h3>') < html.indexOf(button));
-  assert.ok(html.indexOf(button) < html.indexOf('Tenung Urip Panca</h3>'));
-  assert.ok(html.includes('Salin Ringkasan'));
-  assert.ok(!html.includes('Bagikan Tenung Tripramana'));
+  assert.match(html, /Sisa 0 → kondisi 16/);
+  assert.match(html, /Memperoleh kebahagiaan\/kesenangan/);
+  assert.equal(html.match(/aria-label="Bagikan Kartu Tenung Tripramana"/g)?.length, 1);
 });
 
 test('Jodoh share card: nama, keterangan, dan sisa mengikuti respons Go', () => {

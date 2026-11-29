@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, TrendingUp } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 
 /**
  * ============================================================================
@@ -20,10 +20,9 @@ interface GarisHidupHeroProps {
  * Menerapkan Standar AGENTS.md Bagian 4 Poin 1 & fe_strategy.md:
  *  1. Tata letak borderless terbuka tanpa amplop pembungkus ganda.
  *  2. Breadcrumb hierarkis: Wargabali / Layanan / Garis Hidup.
- *  3. Eyebrow badge budaya: "Pal Sri Sedana (6 Tahunan)" dengan aksen teal (#0d9488).
- *  4. Judul H1 Halaman: "Garis Hidup" (text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0f172a]).
- *  5. Deskripsi ringkas fungsi halaman yang kontekstual terhadap tradisi Wariga Bali.
- *  6. Tombol aksi cepat di sudut kanan untuk memicu Modal Panduan Edukasi Lengkap.
+ *  3. Judul H1 Halaman: "Garis Hidup" (text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0f172a]).
+ *  4. Deskripsi ringkas fungsi halaman yang kontekstual terhadap tradisi Wariga Bali.
+ *  5. Tombol aksi cepat di sudut kanan untuk memicu Modal Panduan Edukasi Lengkap.
  * ============================================================================
  */
 export const GarisHidupHero: React.FC<GarisHidupHeroProps> = ({ onOpenGuide }) => {
@@ -44,12 +43,6 @@ export const GarisHidupHero: React.FC<GarisHidupHeroProps> = ({ onOpenGuide }) =
           <span className="text-slate-300">/</span>
           <span className="text-teal-700 font-bold">Garis Hidup</span>
         </nav>
-
-        {/* Eyebrow Label Budaya */}
-        <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-[#0d9488]">
-          <TrendingUp className="w-3.5 h-3.5 text-[#0d9488]" />
-          <span>Pal Sri Sedana (6 Tahunan)</span>
-        </div>
 
         {/* Judul H1 Halaman */}
         <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0f172a] tracking-tight">

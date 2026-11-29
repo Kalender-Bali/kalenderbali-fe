@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Sparkles } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 
 /**
  * ============================================================================
@@ -44,12 +44,6 @@ export const JodohHero: React.FC<JodohHeroProps> = ({ onOpenGuide }) => {
           <span className="text-teal-700 font-bold">Ramalan Jodoh</span>
         </nav>
 
-        {/* Eyebrow Label Budaya */}
-        <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-[#0d9488]">
-          <Sparkles className="w-3.5 h-3.5 text-[#0d9488]" />
-          <span>Petenungan Pal Sri Sedana</span>
-        </div>
-
         {/* Judul H1 Halaman */}
         <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0f172a] tracking-tight">
           Ramalan Jodoh
@@ -58,7 +52,7 @@ export const JodohHero: React.FC<JodohHeroProps> = ({ onOpenGuide }) => {
         {/* Deskripsi ringkas fungsi halaman */}
         <p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed max-w-2xl">
           Evaluasi keselarasan dan keharmonisan rumah tangga berdasarkan pertemuan
-          weton kelahiran dua insan melalui 4 metode petenungan kuno Wariga Bali.
+          wewaran kelahiran kedua orang melalui Tenung Tripramana.
         </p>
       </div>
 

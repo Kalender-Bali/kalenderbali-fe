@@ -1,45 +1,19 @@
 /**
  * ============================================================================
- * KONTRAK DATA & TIPE TYPESCRIPT: RAMALAN JODOH (PAL SRI SEDANA)
+ * KONTRAK DATA & TIPE TYPESCRIPT: RAMALAN JODOH (TRIPRAMANA)
  * ============================================================================
  * Berkas ini mendefinisikan tipe data TypeScript untuk fitur Ramalan Jodoh.
  *
  * Karakteristik & Keselarasan Kontrak:
  *  1. 100% Selaras dengan Backend Go (`kalenderbali-be/internal/domain/jodoh.go`).
  *  2. Semua properti menggunakan snake_case pada transport JSON sesuai payload API.
- *  3. Menyediakan tipe DTO Permintaan (Request), Respon (Response), Status Kategori,
+ *  3. Menyediakan tipe DTO Permintaan (Request), Respons (Response),
  *     dan Parameter URL untuk sinkronisasi state peramban (URL-as-State).
  * ============================================================================
  */
 
 // ----------------------------------------------------------------------------
-// BLOK 1: STATUS KATEGORI & KESIMPULAN KECOCOKAN
-// ----------------------------------------------------------------------------
-
-/**
- * Kode status kategorisasi hasil perhitungan kecocokan perjodohan dari server Go.
- *  - SANGAT_BERJODOH : Skor >= 80% (Tingkat keselarasan sangat tinggi)
- *  - BERJODOH        : Skor >= 60% s.d. < 80% (Hubungan harmonis dan saling melengkapi)
- *  - KURANG_BERJODOH : Skor >= 30% s.d. < 60% (Cukup seimbang, butuh penyesuaian)
- *  - TIDAK_BERJODOH  : Skor < 30% (Potensi perbedaan karakter cukup besar)
- */
-export type JodohStatusCode =
-  | 'SANGAT_BERJODOH'
-  | 'BERJODOH'
-  | 'KURANG_BERJODOH'
-  | 'TIDAK_BERJODOH';
-
-/**
- * Label bahasa Indonesia yang ramah pengguna untuk status kesimpulan.
- */
-export type JodohStatusLabel =
-  | 'Sangat Berjodoh'
-  | 'Berjodoh'
-  | 'Kurang Berjodoh'
-  | 'Tidak Berjodoh';
-
-// ----------------------------------------------------------------------------
-// BLOK 2: DTO PERMINTAAN (REQUEST PAYLOAD)
+// BLOK 1: DTO PERMINTAAN (REQUEST PAYLOAD)
 // ----------------------------------------------------------------------------
 
 /**
@@ -107,51 +81,30 @@ export interface JodohPersonResult {
 // BLOK 4: MODEL ENTITAS METODE PETENUNGAN (PAL SRI SEDANA)
 // ----------------------------------------------------------------------------
 
-/**
- * Hasil evaluasi untuk satu metode petenungan tertentu.
- * Digunakan pada:
- *  1. Tenung Jatukarma (Siklus 5 - Pangan & Keharmonisan)
- *  2. Tenung Urip Catur (Siklus 4 - Keturunan / Sentana & Rezeki)
- *  3. Tenung Urip Panca (Siklus 5 - Kedudukan & Martabat)
- *  4. Tenung Tripramana (Siklus 16 - Rezeki & Ketenangan)
- */
+/** Hasil Tenung Tripramana. Sisa 0 dipetakan ke kondisi 16. */
 export interface PetenunganItem {
-  /** Nama metode petenungan (contoh: "Tenung Jatukarma") */
   nama_tenung: string;
-
-  /** Pembagi siklus petenungan yang dikirim server (16 untuk Tripramana). */
   siklus: number;
-
-  /**
-   * Sisa hasil pembagian modulo matematis (sisa 0 dibaca sebagai angka pembagi penuh).
-   * Contoh: sisa 0 pada pembagi 5 dibaca 5.
-   */
   sisa: number;
-
-  /** Nama arketipe hasil perhitungan (contoh: "Gedong", "Sri", "Peta", "Punggel") */
-  nama_hasil: string;
-
-  /** Deskripsi arti/makna tradisional dari arketipe hasil tersebut */
   keterangan: string;
-
-  /** Nilai numerik terstandarisasi untuk metode ini (rentang 0 s.d. 100) */
-  nilai: number;
 }
 
 /**
  * Metadata konteks perhitungan yang dikembalikan oleh backend Go.
  */
 export interface JodohMeta {
+  request_id: string;
+
   /** Zona waktu perhitungan kanonik (selalu "Asia/Makassar" / WITA) */
   timezone: string;
 
   /** Tanggal acuan eksekusi di server (YYYY-MM-DD) */
   tanggal_acuan: string;
 
-  /** Versi aturan perhitungan tenung Pal Sri Sedana (contoh: "jodoh-1.0.0") */
+  /** Versi aturan perhitungan Tripramana */
   rule_version: string;
 
-  /** Waktu pergantian hari kalender adat Bali (06:00 WITA) */
+  /** Acuan pergantian tanggal sipil dalam WITA */
   waktu_pergantian_hari: string;
 }
 
@@ -169,38 +122,10 @@ export interface JodohData {
   /** Profil astrologis pihak Pasangan */
   pasangan: JodohPersonResult;
 
-  /** Hasil metode 1: Tenung Jatukarma (Siklus 5) */
-  jatukarma: PetenunganItem;
-
-  /** Hasil metode 2: Tenung Urip Catur (Siklus 4) */
-  urip_catur: PetenunganItem;
-
-  /** Hasil metode 3: Tenung Urip Panca (Siklus 5) */
-  urip_panca: PetenunganItem;
-
-  /** Hasil metode 4: Tenung Tripramana (Siklus 16) */
   tripramana: PetenunganItem;
-
-  /**
-   * Koleksi 4 metode tenung dalam bentuk array untuk mempermudah perulangan (.map)
-   * pada komponen antarmuka React.
-   */
-  daftar_tenung: PetenunganItem[];
-
-  /** Skor akhir rata-rata dari ke-4 metode (rentang 0.0 s.d. 100.0) */
-  skor_akhir: number;
-
-  /** Kode status mesin kecocokan untuk styling dinamis */
-  status_code: JodohStatusCode;
-
-  /** Label kesimpulan berbahasa Indonesia untuk ditampilkan ke pengguna */
-  kesimpulan: string;
 
   /** Pesan etika budaya dan filosofis wariga dari server */
   catatan_budaya: string;
-
-  /** Metadata aturan dan zona waktu */
-  meta: JodohMeta;
 }
 
 /**
@@ -209,7 +134,7 @@ export interface JodohData {
  */
 export interface JodohAPIEnvelope {
   data: JodohData;
-  meta: Record<string, unknown>;
+  meta: JodohMeta;
   error: {
     code: string;
     message: string;

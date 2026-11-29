@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useReadQuery } from '@/lib/useReadQuery';
 import { getTodayWITA, parseISODate } from '@/features/kalender/utils/calendarUtils';
@@ -48,7 +48,22 @@ export function useAlaAyuning() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Tanggal acuan hari ini terkunci ke zona waktu resmi WITA (Asia/Makassar / UTC+8)
-  const todayWITA = useMemo(() => getTodayWITA(), []);
+  // Selalu terbarui secara reaktif setiap pergantian hari di dunia nyata
+  const [todayWITA, setTodayWITA] = useState(getTodayWITA);
+
+  useEffect(() => {
+    const refreshToday = () => {
+      const now = getTodayWITA();
+      setTodayWITA((prev) => (prev !== now ? now : prev));
+    };
+    const timer = window.setInterval(refreshToday, 60_000);
+    window.addEventListener('focus', refreshToday);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshToday);
+    };
+  }, []);
+
   const todayParsed = useMemo(() => parseISODate(todayWITA), [todayWITA]);
 
   // -------------------------------------------------------------------------

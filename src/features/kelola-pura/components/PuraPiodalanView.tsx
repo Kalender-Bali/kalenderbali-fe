@@ -1,4 +1,4 @@
-import { hasActivePremium } from '@/lib/subscription';
+import { DataSkeleton } from '@/components/ui/DataSkeleton';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import React, { useState, useMemo } from 'react';
 import {
@@ -21,15 +21,13 @@ import type {
   PuraBackendItem,
   PuraPiodalanRecord,
   PuraAcaraItem,
-  PiodalanSubmission,
-  AcaraSubmission,
 } from '../types/kelolaPura.types';
 import {
   usePuraPiodalansData,
   usePiodalanAcarasData,
   usePiodalanMutations,
   useAcaraMutations,
-  usePiodalanSubmissions,
+  usePuraSubmissions,
 } from '../hooks/useKelolaPura';
 import { fetchPiodalanAcaras } from '../api/kelolaPuraApi';
 import {
@@ -39,6 +37,7 @@ import {
   getObservationSummary,
   formatPuraLocation,
   getPuraBenchmarkDisplay,
+  canSubmitPuraProposal,
 } from '../utils/kelolaPuraUtils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAlertStore } from '@/stores/useAlertStore';
@@ -89,10 +88,7 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
     return roleLower === 'admin' || user.tier === 'Admin';
   }, [user]);
 
-  const isPremium = useMemo(() => {
-    if (!user) return false;
-    return hasActivePremium(user);
-  }, [user]);
+  const canSubmitProposal = canSubmitPuraProposal(user);
 
   // ============================================================================
   // 1. PENGAMBILAN DATA ASINKRON (SERVER STATE DENGAN TANSTACK QUERY)
@@ -119,21 +115,15 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
   );
 
   // Mutasi Piodalan & Acara untuk Admin
-  const { createPiodalan, deletePiodalan, isDeleting: isDeletingPiodalan } = usePiodalanMutations(puraId);
-  const { createAcara, deleteAcara, isDeleting: isDeletingAcara } = useAcaraMutations(
+  const { deletePiodalan, isDeleting: isDeletingPiodalan } = usePiodalanMutations(puraId);
+  const { deleteAcara, isDeleting: isDeletingAcara } = useAcaraMutations(
     activePiodalan ? activePiodalan.id : null
   );
 
-  // Hook Antrean Usulan Piodalan & Acara
-  const {
-    piodalanSubmissions,
-    acaraSubmissions,
-    totalPendingCount,
-    markPiodalanApproved,
-    markPiodalanRejected,
-    markAcaraApproved,
-    markAcaraRejected,
-  } = usePiodalanSubmissions(puraId);
+  const { query: submissionsQuery, review } = usePuraSubmissions(puraId, isAdmin);
+  const piodalanSubmissions = submissionsQuery.data?.filter(item => item.kind === 'piodalan') ?? [];
+  const acaraSubmissions = submissionsQuery.data?.filter(item => item.kind === 'acara') ?? [];
+  const totalPendingCount = [...piodalanSubmissions, ...acaraSubmissions].filter(item => item.status === 'pending').length;
 
   // State Dialog Modal & Drawer
   const [dialog, setDialog] = useState<PiodalanDialog | null>(null);
@@ -161,7 +151,7 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
       showAlert('Pilih siklus piodalan terlebih dahulu untuk mengusulkan susunan acara.');
       return;
     }
-    setDialog(isAdmin || isPremium ? 'acara-submission' : 'upgrade');
+    setDialog(canSubmitProposal ? 'acara-submission' : 'upgrade');
   };
 
   /**
@@ -213,40 +203,6 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
       setAcaraToDelete(null);
     } catch {
       // Error ditangani di hook
-    }
-  };
-
-  // Handler Admin: Setujui Usulan Piodalan (Membuat Piodalan Riil ke Database Go)
-  const handleApprovePiodalan = async (sub: PiodalanSubmission) => {
-    try {
-      await createPiodalan({
-        date: sub.ceremony_date,
-        description: `[Usulan ${sub.user_name}] ${sub.description}`,
-        level_id: sub.level_id,
-      });
-      markPiodalanApproved(sub.id);
-      showAlert(`Usulan piodalan dari ${sub.user_name} berhasil disetujui & dicatat!`);
-    } catch (e) {
-      console.error(e);
-      showAlert('Gagal menyetujui usulan piodalan.');
-    }
-  };
-
-  // Handler Admin: Setujui Usulan Acara (Membuat Acara Riil ke Database Go)
-  const handleApproveAcara = async (sub: AcaraSubmission) => {
-    try {
-      await createAcara({
-        name: `[Usulan ${sub.user_name}] ${sub.name}`,
-        event_at: sub.event_at,
-        level_id: sub.level_id,
-        pic_name: sub.pic_name,
-        pic_phone: sub.pic_phone,
-      });
-      markAcaraApproved(sub.id);
-      showAlert(`Usulan tahapan acara dari ${sub.user_name} berhasil disetujui & ditambahkan!`);
-    } catch (e) {
-      console.error(e);
-      showAlert('Gagal menyetujui usulan acara.');
     }
   };
 
@@ -310,16 +266,24 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
       {/* 3. DRAWER REVIEW USULAN MEMBER (KHUSUS ROLE ADMIN)                  */}
       {/* ==================================================================== */}
       {isAdmin && showSubmissionsDrawer && (
-        <PiodalanSubmissionsDrawer
-          isOpen={showSubmissionsDrawer}
-          onClose={() => setShowSubmissionsDrawer(false)}
-          piodalanSubmissions={piodalanSubmissions}
-          acaraSubmissions={acaraSubmissions}
-          onApprovePiodalan={handleApprovePiodalan}
-          onRejectPiodalan={markPiodalanRejected}
-          onApproveAcara={handleApproveAcara}
-          onRejectAcara={markAcaraRejected}
-        />
+        <>
+          {submissionsQuery.isError ? (
+            <QueryErrorState title="Gagal memuat usulan piodalan dan acara" error={submissionsQuery.error} onRetry={() => submissionsQuery.refetch()} />
+          ) : !submissionsQuery.data ? (
+            <DataSkeleton label="Memuat usulan piodalan dan acara" />
+          ) : (
+            <PiodalanSubmissionsDrawer
+              isOpen={showSubmissionsDrawer}
+              onClose={() => setShowSubmissionsDrawer(false)}
+              piodalanSubmissions={piodalanSubmissions}
+              acaraSubmissions={acaraSubmissions}
+              piodalans={piodalans}
+              onDecide={(submission, approve) => review.mutate({ submission, approve })}
+              isDeciding={review.isPending}
+            />
+          )}
+          {review.error && <p role="alert" className="text-sm text-rose-700">{review.error.message}</p>}
+        </>
       )}
 
       {/* ==================================================================== */}
@@ -358,7 +322,10 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
                 {isAdmin && (
                   <button
                     type="button"
-                    onClick={() => setShowSubmissionsDrawer((prev) => !prev)}
+                    onClick={() => {
+                      if (!showSubmissionsDrawer) void submissionsQuery.refetch();
+                      setShowSubmissionsDrawer(!showSubmissionsDrawer);
+                    }}
                     className={`min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                       totalPendingCount > 0
                         ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
@@ -379,12 +346,12 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
                 {!isAdmin && (
                   <button
                     type="button"
-                    onClick={() => setDialog(isPremium ? 'piodalan-submission' : 'upgrade')}
+                    onClick={() => setDialog(canSubmitProposal ? 'piodalan-submission' : 'upgrade')}
                     className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all shadow-2xs cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5 text-[#0e9f90]" aria-hidden="true" />
                     <span>Usulkan Odalan</span>
-                    {isPremium && (
+                    {canSubmitProposal && (
                       <Crown className="w-3 h-3 text-amber-500 shrink-0" aria-hidden="true" />
                     )}
                   </button>
@@ -527,7 +494,7 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
                   >
                     <Send className="w-4 h-4 text-[#0e9f90]" aria-hidden="true" />
                     <span>Usulkan Acara</span>
-                    {isPremium && (
+                    {canSubmitProposal && (
                       <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
                     )}
                   </button>

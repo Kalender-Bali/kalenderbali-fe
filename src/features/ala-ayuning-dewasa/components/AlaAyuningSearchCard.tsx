@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Search, ChevronDown } from 'lucide-react';
 import { AestheticDatePicker } from '@/components/ui/AestheticDatePicker';
+import { getTodayWITA } from '@/features/kalender/utils/calendarUtils';
 import type { PadewasanItem, AlaAyuningSearchMode } from '../types/alaAyuning.types';
 
 /**
@@ -41,6 +42,9 @@ interface AlaAyuningSearchCardProps {
   selectedDate: string;
   onDateChange: (date: string) => void;
 
+  /** Tanggal acuan hari ini dalam zona waktu WITA (selalu update setiap ganti hari) */
+  todayDate?: string;
+
   /** Parameter untuk mode nama padewasan */
   selectedName: string;
   selectedMonth?: number;
@@ -75,6 +79,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
   onModeChange,
   selectedDate,
   onDateChange,
+  todayDate,
   selectedName,
   selectedMonth,
   selectedYear,
@@ -83,23 +88,37 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
   isMasterLoading = false,
   isLoading = false,
 }) => {
-  // State lokal untuk mencegah refetch di setiap ketukan
-  const [localDate, setLocalDate] = useState(selectedDate);
+  // Tanggal acuan hari ini terkunci ke zona waktu resmi WITA (Asia/Makassar / UTC+8)
+  // Selalu terbarui secara otomatis setiap pergantian hari
+  const [currentTodayWITA, setCurrentTodayWITA] = useState(() => todayDate || getTodayWITA());
+
+  useEffect(() => {
+    const refreshToday = () => {
+      const now = getTodayWITA();
+      setCurrentTodayWITA((prev) => (prev !== now ? now : prev));
+    };
+    const timer = window.setInterval(refreshToday, 60_000);
+    window.addEventListener('focus', refreshToday);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshToday);
+    };
+  }, []);
+
+  // State lokal untuk form pencarian
+  const currentYear = new Date().getFullYear();
+  const effectiveDefaultDate = selectedDate || currentTodayWITA;
+  const [localDate, setLocalDate] = useState(effectiveDefaultDate);
   const [localName, setLocalName] = useState(selectedName);
   const [localMonth, setLocalMonth] = useState<number | undefined>(selectedMonth);
-  const [localYear, setLocalYear] = useState(selectedYear);
+  const [localYear, setLocalYear] = useState<number | string>(selectedYear || currentYear);
 
-  // Opsi tahun: 5 tahun lalu s.d. 10 tahun mendatang
-  const currentYear = new Date().getFullYear();
-  const yearOptions = Array.from({ length: 16 }, (_, i) => currentYear - 5 + i);
-
-  // Sinkronisasi state lokal saat props dari URL berubah
+  // Sinkronisasi state lokal saat props dari URL atau pergantian hari terjadi
   const [previousInputs1, setPreviousInputs1] = useState<readonly unknown[] | null>(null);
-  const currentInputs1 = [selectedDate];
+  const currentInputs1 = [selectedDate, currentTodayWITA];
   if (previousInputs1 === null || currentInputs1.some((value, index) => !Object.is(value, previousInputs1[index]))) {
     setPreviousInputs1(currentInputs1);
-    setLocalDate(selectedDate);
-
+    setLocalDate(selectedDate || currentTodayWITA);
   }
 
   const [previousInputs2, setPreviousInputs2] = useState<readonly unknown[] | null>(null);
@@ -108,23 +127,60 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
     setPreviousInputs2(currentInputs2);
     setLocalName(selectedName || masterList[0]?.nama || '');
     setLocalMonth(selectedMonth);
-    setLocalYear(selectedYear);
+    setLocalYear(selectedYear || currentYear);
 
   }
+
+  // Handler input tahun target (angka saja, stepper 1 nilai per klik/tombol panah)
+  const handleYearKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Izinkan kontrol navigasi keyboard (Backspace, Delete, Tab, Arrow, Enter)
+    if (
+      ['Backspace', 'Delete', 'Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter'].includes(e.key) ||
+      e.ctrlKey ||
+      e.metaKey
+    ) {
+      return;
+    }
+    // Cegah semua tombol karakter selain angka 0-9
+    if (!/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+    }
+  };
+
+  const handleYearChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    if (val === '') {
+      setLocalYear('');
+      return;
+    }
+    // Batasi input maksimal 4 digit
+    if (val.length > 4) {
+      setLocalYear(val.slice(0, 4));
+      return;
+    }
+    setLocalYear(val);
+  };
+
+  const handleYearBlur = () => {
+    if (!localYear || String(localYear).trim() === '') {
+      setLocalYear(currentYear);
+    }
+  };
 
   // Handler submit mode tanggal
   const handleDateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (localDate && localDate.trim() !== '') {
-      onDateChange(localDate.trim());
-    }
+    const dateToSubmit = localDate && localDate.trim() !== '' ? localDate.trim() : currentTodayWITA;
+    onDateChange(dateToSubmit);
   };
 
   // Handler submit mode nama padewasan
   const handleNameSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (localName && localName.trim() !== '') {
-      onSearchByName(localName.trim(), localMonth, localYear);
+      const parsedYear = typeof localYear === 'number' ? localYear : parseInt(String(localYear).trim(), 10);
+      const yearToSubmit = !isNaN(parsedYear) && parsedYear > 0 ? parsedYear : currentYear;
+      onSearchByName(localName.trim(), localMonth, yearToSubmit);
     }
   };
 
@@ -204,7 +260,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
             <div className="lg:col-span-5">
               <button
                 type="submit"
-                disabled={isLoading || !localDate}
+                disabled={isLoading || (!localDate && !currentTodayWITA)}
                 className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#0e9f90] hover:bg-[#0c8a7d] active:bg-[#0a756a] text-white font-bold text-sm shadow-xs transition-all active:scale-98 cursor-pointer disabled:opacity-50 [touch-action:manipulation]"
               >
                 {isLoading ? (
@@ -238,7 +294,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
             <div className="sm:col-span-2 lg:col-span-6 space-y-1.5">
               <label
                 htmlFor="ala-name-select"
-                className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block mb-1.5"
+                className="text-[11px] font-extrabold text-slate-400 dark:text-slate-300 uppercase tracking-widest block mb-1.5"
               >
                 NAMA ALA AYUNING DEWASA
               </label>
@@ -248,7 +304,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
                   value={localName}
                   onChange={(e) => setLocalName(e.target.value)}
                   disabled={isMasterLoading || masterList.length === 0}
-                  className="w-full h-11 px-4 pr-10 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all cursor-pointer appearance-none truncate [touch-action:manipulation]"
+                  className="w-full h-11 px-4 pr-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-[#0f172a] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all cursor-pointer appearance-none truncate [touch-action:manipulation]"
                   required
                 >
                   {isMasterLoading ? (
@@ -269,7 +325,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
             <div className="sm:col-span-1 lg:col-span-2 space-y-1.5">
               <label
                 htmlFor="ala-month-select"
-                className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block mb-1.5"
+                className="text-[11px] font-extrabold text-slate-400 dark:text-slate-300 uppercase tracking-widest block mb-1.5"
               >
                 BULAN (OPSIONAL)
               </label>
@@ -278,7 +334,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
                   id="ala-month-select"
                   value={localMonth ?? ''}
                   onChange={(e) => setLocalMonth(e.target.value ? Number(e.target.value) : undefined)}
-                  className="w-full h-11 px-3 pr-8 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all cursor-pointer appearance-none [touch-action:manipulation]"
+                  className="w-full h-11 px-3 pr-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-[#0f172a] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all cursor-pointer appearance-none [touch-action:manipulation]"
                 >
                   <option value="">Semua Bulan (Tahunan)</option>
                   {BULAN_OPTIONS.map((b) => (
@@ -291,28 +347,31 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
               </div>
             </div>
 
-            {/* Dropdown Tahun (lg:col-span-2) */}
+            {/* Input Tahun Ketik dengan Stepper Arrow (lg:col-span-2) */}
             <div className="sm:col-span-1 lg:col-span-2 space-y-1.5">
               <label
-                htmlFor="ala-year-select"
-                className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block mb-1.5"
+                htmlFor="ala-year-input"
+                className="text-[11px] font-extrabold text-slate-400 dark:text-slate-300 uppercase tracking-widest block mb-1.5"
               >
                 TAHUN
               </label>
               <div className="relative">
-                <select
-                  id="ala-year-select"
+                <input
+                  id="ala-year-input"
+                  type="number"
+                  inputMode="numeric"
+                  min={1900}
+                  max={2100}
+                  step={1}
                   value={localYear}
-                  onChange={(e) => setLocalYear(Number(e.target.value))}
-                  className="w-full h-11 px-3 pr-8 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all cursor-pointer appearance-none tabular-nums [touch-action:manipulation]"
-                >
-                  {yearOptions.map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  onChange={handleYearChange}
+                  onKeyDown={handleYearKeyDown}
+                  onBlur={handleYearBlur}
+                  placeholder={String(currentYear)}
+                  maxLength={4}
+                  required
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-[#0f172a] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all tabular-nums [touch-action:manipulation]"
+                />
               </div>
             </div>
 
@@ -341,7 +400,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
           {/* Keterangan kontekstual di bawah form nama */}
           <p className="text-xs text-slate-400 font-medium mt-3">
             Temukan tanggal-tanggal di mana kriteria padewasan ini jatuh pada bulan atau tahun
-            terpilih (contoh: hari <em>Agni Agung Doyan Basmi</em> pada tahun 2026).
+            terpilih.
           </p>
         </form>
       )}

@@ -17,19 +17,50 @@ after(() => server.close());
 const { apiClient } = await server.ssrLoadModule('/src/lib/axios.ts');
 const { fetchRubrikList, saveRubrik, deleteRubrik, changeRubrikComment } = await server.ssrLoadModule('/src/features/rubrik-dewasa/api/rubrikDewasaApi.ts');
 const { default: RubrikDewasaPage } = await server.ssrLoadModule('/src/features/rubrik-dewasa/pages/RubrikDewasaPage.tsx');
+const { useAuthStore, authQueryScope } = await server.ssrLoadModule('/src/stores/useAuthStore.ts');
 const { buildRubrikSearch, filterRubrikDates } = await server.ssrLoadModule('/src/features/rubrik-dewasa/utils/rubrikDates.ts');
 
-function renderList(url, search, page, payload) {
+function renderList(url, search, page, payload, mine = false) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity } } });
   // Hasil masuk melalui cache query, sama seperti ketika halaman menerima respons Go.
-  client.setQueryData(['rubrik-dewasa', 'list', search, page], payload);
+  client.setQueryData(mine ? ['rubrik-dewasa', 'my', authQueryScope(useAuthStore.getInitialState()), search, page] : ['rubrik-dewasa', 'list', search, page], payload);
   try {
     return renderToString(React.createElement(QueryClientProvider, { client },
-      React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(RubrikDewasaPage))));
+      React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(RubrikDewasaPage, { mine }))));
   } finally {
     client.clear();
   }
 }
+
+test('breadcrumb menandai halaman rubrik yang sedang dibuka', () => {
+  const initial = useAuthStore.getInitialState();
+  const original = { isAuthenticated: initial.isAuthenticated, user: initial.user };
+  Object.assign(initial, { isAuthenticated: true, user: { id: 1, role: 'admin' } });
+  try {
+    const catalog = renderList('/rubrik-dewasa', '', 1, { data: [], total: 0 });
+    const mine = renderList('/rubrik-dewasa/saya', '', 1, { data: [], total: 0 }, true);
+    assert.match(catalog, /<span[^>]*class="[^"]*text-teal-700[^"]*"[^>]*>Rubrik Dewasa Ayu<\/span>/);
+    assert.match(mine, /<a[^>]*href="\/rubrik-dewasa"[^>]*>Rubrik Dewasa Ayu<\/a>/);
+    assert.doesNotMatch(mine, /<a[^>]*class="(?:[^"]*\s)?text-teal-700(?:\s[^"]*)?"[^>]*>Rubrik Dewasa Ayu<\/a>/);
+    assert.match(mine, /<span[^>]*class="[^"]*text-teal-700[^"]*"[^>]*>Rubrik Saya<\/span>/);
+  } finally {
+    Object.assign(initial, original);
+  }
+});
+
+test('tombol buat rubrik hanya tampil di Rubrik Saya', () => {
+  const initial = useAuthStore.getInitialState();
+  const original = { isAuthenticated: initial.isAuthenticated, user: initial.user };
+  try {
+    Object.assign(initial, { isAuthenticated: false, user: null });
+    assert.doesNotMatch(renderList('/rubrik-dewasa', '', 1, { data: [], total: 0 }), />Buat Rubrik</);
+    Object.assign(initial, { isAuthenticated: true, user: { id: 1, role: 'admin' } });
+    assert.doesNotMatch(renderList('/rubrik-dewasa', '', 1, { data: [], total: 0 }), />Buat Rubrik</);
+    assert.match(renderList('/rubrik-dewasa/saya', '', 1, { data: [], total: 0 }, true), /href="\/rubrik-dewasa\/buat"[^>]*>Buat Rubrik<\/a>/);
+  } finally {
+    Object.assign(initial, original);
+  }
+});
 
 test('API daftar Rubrik mengirim kata kunci dan nomor halaman ke Go', async (t) => {
   const originalAdapter = apiClient.defaults.adapter;
@@ -54,11 +85,31 @@ test('halaman terakhir mempertahankan pencarian saat detail dibuka dan menonakti
   assert.doesNotMatch(html, /<button[^>]*disabled=""[^>]*>Sebelumnya<\/button>/);
 });
 
-test('hasil pencarian kosong menyampaikan status dan tidak menawarkan halaman selanjutnya', () => {
+test('katalog kosong sebelum pencarian tidak menampilkan pesan atau halaman', () => {
+  const html = renderList('/rubrik-dewasa', '', 1, { data: [], total: 0 });
+  assert.doesNotMatch(html, /Belum ada rubrik yang sesuai|aria-label="Halaman rubrik"/);
+});
+
+test('hasil pencarian kosong hanya menampilkan pesan', () => {
   const html = renderList('/rubrik-dewasa?q=kosong', 'kosong', 1, { data: [], total: 0 });
   assert.match(html, /Belum ada rubrik yang sesuai/);
-  assert.match(html, /<button[^>]*disabled=""[^>]*>Sebelumnya<\/button>/);
-  assert.match(html, /<button[^>]*disabled=""[^>]*>Berikutnya<\/button>/);
+  assert.doesNotMatch(html, /aria-label="Halaman rubrik"/);
+});
+
+test('Rubrik Saya menampilkan navigasi hanya jika lebih dari lima hasil', () => {
+  const initial = useAuthStore.getInitialState();
+  const original = { isAuthenticated: initial.isAuthenticated, user: initial.user };
+  Object.assign(initial, { isAuthenticated: true, user: { id: 1, role: 'admin' } });
+  try {
+    const items = Array.from({ length: 5 }, (_, i) => ({ id: i + 1, nama: `Rubrik ${i + 1}`, comment_count: 0 }));
+    for (const total of [0, 5, 6]) {
+      const html = renderList('/rubrik-dewasa/saya', '', 1, { data: total ? items : [], total }, true);
+      if (total > 5) assert.match(html, /aria-label="Halaman rubrik"/);
+      else assert.doesNotMatch(html, /aria-label="Halaman rubrik"/);
+    }
+  } finally {
+    Object.assign(initial, original);
+  }
 });
 
 test('pengelolaan rubrik dan komentar memakai endpoint serta payload Go', async (t) => {
@@ -67,6 +118,7 @@ test('pengelolaan rubrik dan komentar memakai endpoint serta payload Go', async 
   const requests = [];
   apiClient.defaults.adapter = async (config) => {
     requests.push([config.method, config.url, config.data && JSON.parse(config.data)]);
+    if (config.url.endsWith('/my')) assert.equal(config.params.per_page, 5);
     const data = config.url.endsWith('/my') ? { data: [{ id: 21 }], total: 1 } : { data: { id: 21 } };
     return { status: 200, statusText: 'OK', headers: {}, config, data };
   };

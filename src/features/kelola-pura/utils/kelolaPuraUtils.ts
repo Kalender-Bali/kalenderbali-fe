@@ -1,3 +1,5 @@
+import { hasActivePremium } from '@/lib/subscription';
+import type { AuthUser } from '@/stores/useAuthStore';
 import type { PuraBackendItem } from '../types/kelolaPura.types';
 
 /**
@@ -142,6 +144,17 @@ export function formatRupiah(amount: number): string {
   }).format(amount);
 }
 
+export function canSubmitPuraProposal(user?: Pick<AuthUser, 'role' | 'isPremium' | 'premiumExpiresAt'> | null): boolean {
+  const role = user?.role.trim().toLowerCase();
+  return role === 'contributor' || role === 'member' || role === 'admin' || hasActivePremium(user);
+}
+
+function parsePuraDate(dateStr: string): Date {
+  // API lama mengirim waktu WITA tanpa offset, sedangkan usulan menyertakan offset.
+  const localTime = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(dateStr);
+  return new Date(localTime ? `${dateStr.replace(' ', 'T')}+08:00` : dateStr);
+}
+
 /**
  * formatDateWITA memformat string tanggal ISO ke format bahasa Indonesia formal:
  * Contoh: "2026-10-29" -> "29 Oktober 2026"
@@ -149,9 +162,10 @@ export function formatRupiah(amount: number): string {
 export function formatDateWITA(dateStr: string): string {
   if (!dateStr) return '—';
   try {
-    const d = new Date(dateStr);
+    const d = parsePuraDate(dateStr);
     if (isNaN(d.getTime())) return dateStr;
     return new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Makassar',
       day: 'numeric',
       month: 'long',
       year: 'numeric',
@@ -163,16 +177,20 @@ export function formatDateWITA(dateStr: string): string {
 
 /**
  * formatTimeWITA memformat tanggal/jam ISO ke format jam WITA:
- * Contoh: "2026-10-29T10:00:00Z" -> "10:00 WITA"
+ * Contoh: "2026-10-29T10:00:00Z" -> "18:00 WITA"
  */
 export function formatTimeWITA(dateStr: string): string {
   if (!dateStr) return '';
   try {
-    const d = new Date(dateStr);
+    const d = parsePuraDate(dateStr);
     if (isNaN(d.getTime())) return '';
-    const hours = String(d.getHours()).padStart(2, '0');
-    const minutes = String(d.getMinutes()).padStart(2, '0');
-    return `${hours}:${minutes} WITA`;
+    const localTime = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Makassar',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(d);
+    return `${localTime} WITA`;
   } catch {
     return '';
   }

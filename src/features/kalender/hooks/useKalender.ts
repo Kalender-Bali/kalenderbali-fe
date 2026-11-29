@@ -5,7 +5,7 @@ import { fetchKalenderTahun } from '../api/kalenderApi';
 import type { KalenderHarian, PiodalanItem } from '../types/kalender.types';
 import { fetchPuraObservances, searchPiodalan } from '@/features/piodalan/api/piodalanApi';
 import { useAllPuras } from '@/features/piodalan/hooks/usePiodalan';
-import { matchPurasForDay, extractMonthPiodalanSummary } from '../utils/calendarUtils';
+import { matchPurasForDay, extractMonthPiodalanSummary, formatFullIndoDate } from '../utils/calendarUtils';
 
 const EMPTY_YEAR: KalenderHarian[] = [];
 
@@ -244,6 +244,9 @@ export function useMonthlyPiodalan(
           wukuTitle: schedule.wewaran || 'Piodalan Pura',
           puraCountText: `${schedule.puras.length} pura`,
           dateStr: schedule.tanggal,
+          tanggalFormatted: formatFullIndoDate(schedule.tanggal),
+          topTemples: schedule.puras.slice(0, 3).map(p => p.nama || ''),
+          totalPuras: schedule.puras.length,
         })),
     };
   }, [queryResult.data, todayISO]);

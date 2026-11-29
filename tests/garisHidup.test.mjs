@@ -10,7 +10,7 @@ import { createServer } from 'vite';
  * ============================================================================
  * Pengujian otomatis end-to-end unit & SSR komponen untuk fitur Garis Hidup:
  *  1. Memverifikasi validasi payload masukan peserta (1–5 orang, ISO YYYY-MM-DD).
- *  2. Menguji rendering SSR komponen GarisHidupHero (Breadcrumb, H1, Eyebrow).
+ *  2. Menguji rendering SSR komponen GarisHidupHero (Breadcrumb dan H1).
  *  3. Menguji rendering SSR komponen GarisHidupFormSection (Daftar input peserta).
  *  4. Menguji rendering SSR komponen GarisHidupResultSection (Profil, Kurva SVG, 18 Siklus).
  *  5. Menguji rendering SSR komponen GarisHidupSkeleton (Zero Layout Shift).
@@ -201,12 +201,12 @@ test('searchGarisHidup: Menolak jika format tanggal bukan ISO YYYY-MM-DD', async
 // ============================================================================
 // BLOK 4: SSR TEST KOMPONEN GarisHidupHero
 // ============================================================================
-test('GarisHidupHero: Merender breadcrumb, H1, eyebrow, dan tombol panduan', () => {
+test('GarisHidupHero: Merender breadcrumb, H1, dan tombol panduan tanpa label tambahan', () => {
   const html = renderToString(React.createElement(GarisHidupHero, { onOpenGuide: () => {} }));
 
   assert.ok(html.includes('Wargabali'), 'Breadcrumb harus ada Wargabali');
   assert.ok(html.includes('Garis Hidup'), 'Judul H1 Garis Hidup harus ada');
-  assert.ok(html.includes('Pal Sri Sedana (6 Tahunan)'), 'Eyebrow Pal Sri Sedana harus ada');
+  assert.ok(!html.includes('Pal Sri Sedana (6 Tahunan)'), 'Label Pal Sri Sedana tidak ditampilkan');
   assert.ok(html.includes('Panduan Garis Hidup'), 'Tombol Panduan Garis Hidup harus ada');
 });
 

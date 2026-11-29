@@ -66,7 +66,7 @@ function validateJodohPayload(payload: JodohRequest): void {
  *   POST /api/v1/search/jodoh
  *
  * @param payload Objek masukan yang berisi data Diri dan Pasangan (nama & tanggal lahir).
- * @returns Promise berisi `JodohData` (profil astrologis weton, 4 tenung, skor, dan kesimpulan).
+ * @returns Promise berisi `JodohData` (profil kedua pihak dan hasil Tenung Tripramana).
  */
 export async function searchJodoh(payload: JodohRequest): Promise<JodohData> {
   // 1. Validasi masukan tanggal di sisi klien

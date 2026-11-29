@@ -7,8 +7,8 @@ import React from 'react';
  * Loading skeleton screen berdimensi presisi untuk mencegah pergeseran tata letak
  * (Cumulative Layout Shift / CLS = 0) saat data Ramalan Jodoh dimuat dari backend Go:
  *  1. JodohResultSectionSkeleton:
- *     - Hero Match Card: Nama pasangan, metrik persentase skor, dan 2 box profil.
- *     - Grid 4 Metode Tenung: 4 kartu berdimensi identik (grid 2x2).
+ *     - Nama pasangan dan kedua profil.
+ *     - Satu kartu hasil Tenung Tripramana.
  *     - Catatan Budaya Wariga: Box disclaimer filosofis.
  *  2. JodohSkeleton:
  *     - Fallback Suspense tingkat rute penuh saat berkas halaman sedang di-lazy load.
@@ -22,7 +22,7 @@ import React from 'react';
 // BLOK 1: SKELETON HASIL PERHITUNGAN (RESULT SECTION SKELETON)
 // ----------------------------------------------------------------------------
 /**
- * JodohResultSectionSkeleton dirender saat pengguna menekan tombol "Hitung Kecocokan"
+ * JodohResultSectionSkeleton dirender saat pengguna menekan tombol "Hitung Tripramana"
  * dan TanStack Query sedang menunggu respons dari endpoint Go.
  */
 export const JodohResultSectionSkeleton: React.FC = () => {
@@ -44,15 +44,6 @@ export const JodohResultSectionSkeleton: React.FC = () => {
             </div>
           </div>
           <div className="h-9 w-32 bg-slate-100 rounded-xl" />
-        </div>
-
-        {/* Baris Tengah: Kotak Skor Utama (Stat Counter Raksasa) */}
-        <div className="py-4 text-center">
-          <div className="inline-block p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/60 min-w-[200px] space-y-2">
-            <div className="h-3 w-28 bg-slate-200/60 rounded mx-auto" />
-            <div className="h-14 sm:h-16 w-36 bg-slate-200/90 rounded-xl mx-auto" />
-            <div className="h-6 w-28 bg-slate-100 rounded-full mx-auto" />
-          </div>
         </div>
 
         {/* Baris Bawah: Komparasi 2 Profil (Data Diri vs Data Pasangan) */}
@@ -111,33 +102,19 @@ export const JodohResultSectionSkeleton: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. GRID 4 METODE PETENUNGAN SKELETON (GRID 2x2) */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="h-6 w-64 bg-slate-200/80 rounded-lg" />
-          <div className="h-4 w-32 bg-slate-100 rounded-md" />
+      <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs sm:p-7">
+        <div className="space-y-2">
+          <div className="h-7 w-52 max-w-full rounded-md bg-slate-200/80" />
+          <div className="h-5 w-4/5 rounded bg-slate-100" />
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[1, 2, 3, 4].map((index) => (
-            <div
-              key={index}
-              className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-3.5 shadow-xs"
-            >
-              <div className="flex justify-between items-center">
-                <div className="h-5 w-44 bg-slate-200/80 rounded-md" />
-                <div className="h-5 w-16 bg-slate-100 rounded-full" />
-              </div>
-              <div className="h-4 w-32 bg-slate-200/60 rounded-md" />
-              <div className="space-y-1.5 pt-1">
-                <div className="h-3.5 w-full bg-slate-100 rounded" />
-                <div className="h-3.5 w-4/5 bg-slate-100 rounded" />
-              </div>
-              {/* Progress bar shimmer */}
-              <div className="h-2 w-full bg-slate-100 rounded-full pt-1" />
-            </div>
-          ))}
+        <div className="space-y-2 rounded-xl border border-slate-200/70 bg-slate-50 p-4">
+          <div className="h-5 w-40 rounded bg-slate-200/80" />
+          <div className="h-5 w-4/5 rounded bg-slate-100" />
+          <div className="h-5 w-4/5 rounded bg-slate-100" />
+          <div className="h-5 w-36 rounded bg-slate-100" />
+          <div className="h-5 w-40 rounded bg-slate-100" />
         </div>
+        <div className="h-11 w-36 rounded-xl bg-slate-100" />
       </div>
 
       {/* 3. CATATAN BUDAYA SKELETON */}

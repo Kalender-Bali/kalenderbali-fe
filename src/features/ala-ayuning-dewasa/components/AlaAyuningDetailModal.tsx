@@ -1,13 +1,14 @@
 import React, { lazy, Suspense, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
-import { X, ShieldCheck, AlertOctagon, CheckCircle2, Info, Share2 } from 'lucide-react';
+import { X, AlertOctagon, CheckCircle2, Minus, Info, Share2 } from 'lucide-react';
 import { AppDialog } from '@/components/ui/AppDialog';
 import { DataSkeleton } from '@/components/ui/DataSkeleton';
 import { isValidISODate } from '@/features/kalender/utils/calendarUtils';
 import type { DewasaActivityGuidance, PadewasanItem, PawukonHarianInfo } from '../types/alaAyuning.types';
 import { buildAlaAyuningShareCard } from '../utils/alaAyuningShareCard';
 import { getAlahingDewasaMeta } from '../types/alaAyuning.types';
+import { getPadewasanPolarity } from '../utils/practicalSummary';
 import { modalOverlayVariants, modalContentVariants } from '@/lib/animations';
 
 const ShareCardDialog = lazy(() => import('@/features/share-card/components/ShareCardDialog'));
@@ -79,9 +80,7 @@ export const AlaAyuningDetailModal: React.FC<AlaAyuningDetailModalProps> = ({
   if (!isOpen || !item) return null;
 
   const alahingMeta = getAlahingDewasaMeta(item.severity_code);
-  const isLarangan =
-    item.keterangan?.toLowerCase().includes('tidak baik') ||
-    item.keterangan?.toLowerCase().includes('hindari');
+  const polarity = getPadewasanPolarity(item.keterangan);
 
   const detail = createPortal(
     <div
@@ -115,14 +114,9 @@ export const AlaAyuningDetailModal: React.FC<AlaAyuningDetailModalProps> = ({
             {/* =================================================================== */}
         <div className="p-6 bg-gradient-to-r from-teal-50/70 via-slate-50/50 to-emerald-50/40 dark:from-slate-800 dark:via-slate-800/90 dark:to-slate-800 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-extrabold text-teal-800 dark:text-teal-300 uppercase tracking-widest block">
-                TATA SASTRA PADEWASAN
-              </span>
-              <span className="text-[11px] font-bold text-slate-400">
-                · ID #{item.id}
-              </span>
-            </div>
+            <span className="text-[11px] font-extrabold text-teal-800 dark:text-teal-300 uppercase tracking-widest block">
+              TATA SASTRA PADEWASAN
+            </span>
 
             <h3
               id="modal-padewasan-title"
@@ -148,14 +142,13 @@ export const AlaAyuningDetailModal: React.FC<AlaAyuningDetailModalProps> = ({
         {/* =================================================================== */}
         <div className="px-6 pt-4 pb-0 flex items-center justify-between gap-3">
           <span className="text-xs font-bold text-slate-400">
-            Tingkat Alahing Dewasa:
+            Alahing Dewasa:
           </span>
 
           <span
             className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold border shadow-2xs ${alahingMeta.badgeStyle}`}
           >
-            <ShieldCheck className="w-3.5 h-3.5 mr-1" />
-            <span>{alahingMeta.level} — {alahingMeta.label}</span>
+            <span>{alahingMeta.label}</span>
           </span>
         </div>
 
@@ -165,12 +158,24 @@ export const AlaAyuningDetailModal: React.FC<AlaAyuningDetailModalProps> = ({
         <div className="min-h-0 overflow-y-auto p-6 space-y-4">
           {/* Uraian Makna Budaya */}
           <div className="bg-[#f8fafc] dark:bg-slate-800/60 rounded-xl border border-slate-200/70 dark:border-slate-800 p-4 sm:p-5 space-y-2">
-            <div className="flex items-center gap-2">
-              {isLarangan ? (
-                <AlertOctagon className="w-4 h-4 text-rose-600 shrink-0" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              )}
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
+                  polarity === 'positive'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200/70 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-300'
+                    : polarity === 'mixed'
+                    ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-200/70 dark:border-amber-800/60 text-amber-600 dark:text-amber-400'
+                    : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200/70 dark:border-rose-800/60 text-rose-600 dark:text-rose-300'
+                }`}
+              >
+                {polarity === 'positive' ? (
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : polarity === 'mixed' ? (
+                  <Minus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                ) : (
+                  <AlertOctagon className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+              </div>
               <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                 Makna & Pengaruh Hari
               </h4>
@@ -182,15 +187,28 @@ export const AlaAyuningDetailModal: React.FC<AlaAyuningDetailModalProps> = ({
           </div>
 
           {/* Kotak Edukatif: Filosofi Hirarki Alahing Dewasa */}
-          <div className="p-4 rounded-xl bg-teal-50/50 dark:bg-teal-950/40 border border-teal-200/60 dark:border-teal-800/60 flex items-start gap-3">
-            <Info className="w-4 h-4 text-teal-700 dark:text-teal-300 shrink-0 mt-0.5" />
-            <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
-              <strong className="text-teal-900 dark:text-teal-300 font-bold block">
-                Pedoman Pembatalan Hari ({alahingMeta.label})
-              </strong>
-              <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-                {alahingMeta.keterangan}
-              </p>
+          <div className="p-4 sm:p-5 rounded-xl bg-teal-50/50 dark:bg-teal-950/40 border border-teal-200/60 dark:border-teal-800/60 flex items-start gap-3.5">
+            <Info className="w-5 h-5 text-teal-700 dark:text-teal-300 shrink-0 mt-0.5" />
+            <div className="text-xs text-slate-600 dark:text-slate-300 space-y-3 flex-1 min-w-0">
+              <div className="space-y-1.5">
+                <strong className="text-sm font-bold text-teal-900 dark:text-teal-200 block">
+                  Pedoman Pembatalan Hari ({alahingMeta.label})
+                </strong>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed font-normal">
+                  {alahingMeta.kaidahSastra || alahingMeta.keterangan}
+                </p>
+              </div>
+
+              {alahingMeta.petunjukPraktis && (
+                <div className="pt-2.5 border-t border-teal-200/60 dark:border-teal-800/60 space-y-1">
+                  <span className="font-bold text-teal-900 dark:text-teal-200 block">
+                    Petunjuk Praktis Pelaksanaan:
+                  </span>
+                  <p className="text-slate-600 dark:text-slate-300 leading-relaxed font-normal">
+                    {alahingMeta.petunjukPraktis}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>

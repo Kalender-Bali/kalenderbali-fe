@@ -12,8 +12,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { PuraFinanceCategory } from '../types/kelolaPura.types';
-import { useFinanceSubmissions } from '../hooks/useKelolaPura';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { getTodayWITA } from '../utils/kelolaPuraUtils';
+import { usePuraSubmissionCreate } from '../hooks/useKelolaPura';
 import { useAlertStore } from '@/stores/useAlertStore';
 
 /**
@@ -44,7 +44,7 @@ interface FinanceSubmissionModalProps {
  * Mengakomodasi hak istimewa Member (Premium) untuk berpartisipasi dalam transparansi
  * kas pura melalui sistem usulan terstruktur (Proposal Submission):
  * 1. Form pengajuan: Jenis kas (Punia/Belanja), kategori, tanggal, nominal, dan alasan koreksi.
- * 2. Identitas Pengusul: Otomatis mencantumkan identitas Member dari auth store.
+ * 2. Identitas pengusul ditetapkan oleh backend dari akun yang sedang masuk.
  * 3. Alur Verifikasi: Usulan masuk ke antrean 'pending' untuk diverifikasi dan disetujui (Approve)
  *    oleh Administrator pura.
  * ==============================================================================
@@ -57,18 +57,21 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
   categories,
   onSuccess,
 }) => {
-  const { user } = useAuthStore();
   const { showAlert } = useAlertStore();
-  const { addSubmission } = useFinanceSubmissions(puraId);
+  const submission = usePuraSubmissionCreate(puraId);
+  const { isPending: isSubmitting, reset } = submission;
+  const close = useCallback(() => {
+    if (isSubmitting) return;
+    reset();
+    onClose();
+  }, [isSubmitting, reset, onClose]);
 
   // ============================================================================
   // 1. STATE FORMULIR USULAN KAS
   // ============================================================================
   const [entryType, setEntryType] = useState<'debit' | 'kredit'>('debit');
   const [categoryId, setCategoryId] = useState<number | string>(categories[0]?.id || '');
-  const [transactionDate, setTransactionDate] = useState<string>(
-    new Date().toISOString().slice(0, 10)
-  );
+  const [transactionDate, setTransactionDate] = useState<string>(getTodayWITA);
   const [amount, setAmount] = useState<string>('');
   const [note, setNote] = useState<string>('');
 
@@ -78,10 +81,10 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        close();
       }
     },
-    [onClose]
+    [close]
   );
 
   useEffect(() => {
@@ -103,12 +106,13 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
   // ============================================================================
   // 3. SUBMIT USULAN KAS MEMBER KE SISTEM
   // ============================================================================
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
-    const parsedAmount = parseFloat(amount);
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      showAlert('Nominal usulan harus berupa angka lebih dari 0.');
+    const parsedAmount = Number(amount);
+    if (!Number.isSafeInteger(parsedAmount) || parsedAmount <= 0) {
+      showAlert('Nominal usulan harus berupa rupiah bulat lebih dari 0.');
       return;
     }
 
@@ -122,24 +126,18 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
       return;
     }
 
-    const matchedCategory = categories.find((c) => String(c.id) === String(categoryId));
-    const categoryName = matchedCategory ? matchedCategory.name : 'Umum';
-
-    // Simpan usulan ke antrean persetujuan
-    addSubmission({
-      pura_id: puraId,
-      pura_name: puraName,
-      user_id: user?.id || 'guest',
-      user_name: user?.name || 'Member Komunitas',
-      user_email: user?.email || '',
-      entry_type: entryType,
-      amount: parsedAmount,
-      category_id: Number(categoryId),
-      category_name: categoryName,
-      transaction_date: transactionDate,
-      note: note.trim(),
-    });
-
+    try {
+      await submission.mutateAsync({
+        kind: 'finance',
+        entry_type: entryType,
+        amount: parsedAmount,
+        category_id: Number(categoryId),
+        transaction_date: transactionDate,
+        note: note.trim(),
+      });
+    } catch {
+      return;
+    }
     showAlert('Usulan catatan kas berhasil dikirimkan! Pengurus akan meninjau dan memverifikasinya.');
     if (onSuccess) onSuccess();
     onClose();
@@ -155,7 +153,7 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
       {/* Backdrop Gelap */}
       <div
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
+        onClick={close}
         aria-hidden="true"
       />
 
@@ -180,7 +178,8 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
+              disabled={isSubmitting}
               aria-label="Tutup formulir usulan kas"
               className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors focus:outline-hidden cursor-pointer"
             >
@@ -195,7 +194,7 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
           <div className="p-3 bg-amber-50/80 border border-amber-200/80 rounded-xl text-xs text-amber-900 space-y-1">
             <p className="font-semibold">Catatan Transparansi Komunitas:</p>
             <p className="text-amber-800/90">
-              Usulan yang Anda kirimkan akan ditinjau oleh Administrator pura sebelum resmi masuk ke
+              Usulan yang Anda kirimkan akan ditinjau oleh Administrator pura sebelum pengurus memperbarui
               dalam laporan kas mutasi publik.
             </p>
           </div>
@@ -331,7 +330,8 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
           <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
+              disabled={isSubmitting}
               className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all cursor-pointer"
             >
               Batal
@@ -339,12 +339,14 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
 
             <button
               type="submit"
+              disabled={isSubmitting}
               className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-[#0e9f90] text-white hover:bg-[#0c8a7d] active:scale-95 transition-all shadow-xs cursor-pointer"
             >
               <Send className="w-4 h-4" aria-hidden="true" />
               <span>Kirimkan Usulan</span>
             </button>
           </div>
+          {submission.error && <p role="alert" className="text-sm text-rose-700">{submission.error.message}</p>}
         </form>
       </div>
     </div>,

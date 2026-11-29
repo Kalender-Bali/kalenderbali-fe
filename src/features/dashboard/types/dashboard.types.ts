@@ -140,6 +140,8 @@ export interface DewasaAyuItem {
   keterangan: string;
   /** Label kategori tag aktivitas (contoh: "SEMBAHYANG", "BELAJAR", "MELUKAT") */
   tag: string;
+  /** Tingkat keparahan / Alahing Dewasa ("1", "2", "3", "4") */
+  severity_code?: string;
 }
 
 /**

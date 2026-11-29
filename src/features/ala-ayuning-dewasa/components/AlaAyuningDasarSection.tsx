@@ -1,7 +1,8 @@
 import React from 'react';
-import { Layers, ChevronRight, CheckCircle2, AlertOctagon, Sparkles } from 'lucide-react';
+import { Layers, ChevronRight, CheckCircle2, AlertOctagon, Minus, Sparkles } from 'lucide-react';
 import type { PadewasanItem } from '../types/alaAyuning.types';
 import { getAlahingDewasaMeta } from '../types/alaAyuning.types';
+import { getPadewasanPolarity } from '../utils/practicalSummary';
 
 /**
  * ============================================================================
@@ -68,9 +69,7 @@ export const AlaAyuningDasarSection: React.FC<AlaAyuningDasarSectionProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
           {padewasanList.map((item) => {
             const alahingMeta = getAlahingDewasaMeta(item.severity_code);
-            const isLarangan =
-              item.keterangan?.toLowerCase().includes('tidak baik') ||
-              item.keterangan?.toLowerCase().includes('hindari');
+            const polarity = getPadewasanPolarity(item.keterangan);
 
             return (
               <div
@@ -84,15 +83,19 @@ export const AlaAyuningDasarSection: React.FC<AlaAyuningDasarSectionProps> = ({
                     {/* Ikon Karakteristik Budaya */}
                     <div
                       className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
-                        isLarangan
-                          ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200/70 dark:border-rose-800/60 text-rose-600 dark:text-rose-300'
-                          : 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200/70 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-300'
+                        polarity === 'positive'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200/70 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-300'
+                          : polarity === 'mixed'
+                          ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-200/70 dark:border-amber-800/60 text-amber-600 dark:text-amber-400'
+                          : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200/70 dark:border-rose-800/60 text-rose-600 dark:text-rose-300'
                       }`}
                     >
-                      {isLarangan ? (
-                        <AlertOctagon className="w-3.5 h-3.5" />
+                      {polarity === 'positive' ? (
+                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      ) : polarity === 'mixed' ? (
+                        <Minus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
                       ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <AlertOctagon className="w-3.5 h-3.5" aria-hidden="true" />
                       )}
                     </div>
 
@@ -117,8 +120,7 @@ export const AlaAyuningDasarSection: React.FC<AlaAyuningDasarSectionProps> = ({
                 </p>
 
                 {/* Footer Kartu: Indikator Klik */}
-                <div className="pt-2 border-t border-slate-100/80 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500 group-hover:text-teal-600 dark:group-hover:text-teal-400 font-medium transition-colors">
-                  <span>ID Sastra #{item.id}</span>
+                <div className="pt-2 border-t border-slate-100/80 dark:border-slate-800 flex items-center justify-end text-[11px] text-slate-400 dark:text-slate-500 group-hover:text-teal-600 dark:group-hover:text-teal-400 font-medium transition-colors">
                   <span className="inline-flex items-center gap-0.5 font-bold">
                     <span>Rincian</span>
                     <ChevronRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />

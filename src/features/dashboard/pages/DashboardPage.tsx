@@ -59,6 +59,8 @@ export default function DashboardPage() {
     isDewasaLoading,
     dewasaError,
     refetchDewasa,
+    todayPawukon,
+    dewasaGuidance,
     piodalan,
     piodalanError,
     refetchPiodalan,
@@ -209,7 +211,14 @@ export default function DashboardPage() {
       >
         {/* Kolom Kiri: Dewasa Ayu Hari Ini (3 Tag Teratas) */}
         <div>
-          <DashboardDewasaAyu data={dewasaAyu} isLoading={isDewasaLoading} error={dewasaError} onRetry={() => refetchDewasa()} />
+          <DashboardDewasaAyu
+            data={dewasaAyu}
+            isLoading={isDewasaLoading}
+            error={dewasaError}
+            onRetry={() => refetchDewasa()}
+            pawukon={todayPawukon}
+            guidance={dewasaGuidance}
+          />
         </div>
 
         {/* Kolom Kanan: Piodalan Terdekat */}

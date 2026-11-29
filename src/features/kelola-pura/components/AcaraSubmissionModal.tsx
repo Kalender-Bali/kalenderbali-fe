@@ -11,7 +11,7 @@ import {
   Tag,
   FileText,
 } from 'lucide-react';
-import { usePiodalanSubmissions } from '../hooks/useKelolaPura';
+import { usePuraSubmissionCreate } from '../hooks/useKelolaPura';
 import { getTodayWITA } from '../utils/kelolaPuraUtils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAlertStore } from '@/stores/useAlertStore';
@@ -52,9 +52,15 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
   piodalanDate,
   onSuccess,
 }) => {
-  const { user } = useAuthStore();
+  const user = useAuthStore(state => state.user);
   const { showAlert } = useAlertStore();
-  const { addAcaraSubmission } = usePiodalanSubmissions(puraId);
+  const submission = usePuraSubmissionCreate(puraId);
+  const { isPending: isSubmitting, reset } = submission;
+  const close = useCallback(() => {
+    if (isSubmitting) return;
+    reset();
+    onClose();
+  }, [isSubmitting, reset, onClose]);
 
   // State Formulir (Tanggal diinisialisasi ke tanggal piodalan atau hari ini zona WITA)
   const [name, setName] = useState<string>('');
@@ -66,7 +72,6 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
   const [picName, setPicName] = useState<string>('');
   const [picPhone, setPicPhone] = useState<string>('');
   const [reason, setReason] = useState<string>('');
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Sinkronisasi piodalanDate jika berubah dari luar (pola resmi React tanpa cascading renders)
   const [prevDate, setPrevDate] = useState<string | undefined>(piodalanDate);
@@ -81,10 +86,10 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        close();
       }
     },
-    [onClose]
+    [close]
   );
 
   useEffect(() => {
@@ -103,8 +108,9 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     if (!name.trim()) {
       showAlert('Nama tahapan upacara wajib diisi!');
@@ -115,34 +121,22 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
       return;
     }
 
-    setIsSubmitting(true);
-
     const timeString = eventTime || '09:00';
     const eventAt = `${eventDate} ${timeString.length === 5 ? `${timeString}:00` : timeString}`;
-
-    const levelNames: Record<number, string> = {
-      1: 'Nista',
-      2: 'Madya',
-      3: 'Utama',
-    };
-
-    addAcaraSubmission({
-      piodalan_id: piodalanId,
-      pura_id: puraId,
-      pura_name: puraName,
-      user_id: String(user?.id || 'guest'),
-      user_name: user?.name || 'Member Wargabali',
-      user_email: user?.email || '-',
-      name: name.trim(),
-      event_at: eventAt,
-      level_id: levelId !== '' ? Number(levelId) : null,
-      level_name: levelId !== '' ? levelNames[Number(levelId)] : undefined,
-      pic_name: picName.trim() || undefined,
-      pic_phone: picPhone.trim() || undefined,
-      reason: reason.trim() || undefined,
-    });
-
-    setIsSubmitting(false);
+    try {
+      await submission.mutateAsync({
+        kind: 'acara',
+        piodalan_id: piodalanId,
+        name: name.trim(),
+        event_at: eventAt,
+        level_id: levelId === '' ? null : levelId,
+        pic_name: picName.trim() || undefined,
+        pic_phone: picPhone.trim() || undefined,
+        reason: reason.trim() || undefined,
+      });
+    } catch {
+      return;
+    }
     showAlert('Usulan tahapan susunan acara berhasil diajukan untuk ditinjau oleh Admin!');
     if (onSuccess) onSuccess();
     onClose();
@@ -158,7 +152,7 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
+        onClick={close}
         aria-hidden="true"
       />
 
@@ -185,7 +179,8 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
+            disabled={isSubmitting}
             aria-label="Tutup formulir usulan acara"
             className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors flex items-center justify-center cursor-pointer"
           >
@@ -347,7 +342,7 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               disabled={isSubmitting}
               className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all cursor-pointer"
             >
@@ -362,6 +357,7 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
               <span>Kirim Usulan Acara</span>
             </button>
           </div>
+          {submission.error && <p role="alert" className="text-sm text-rose-700">{submission.error.message}</p>}
         </form>
       </div>
     </div>,

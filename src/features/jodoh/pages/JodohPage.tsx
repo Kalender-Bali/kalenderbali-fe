@@ -10,15 +10,15 @@ import type { JodohFormData } from '../types/jodoh.types';
 
 /**
  * ============================================================================
- * HALAMAN UTAMA: JodohPage (Ramalan Jodoh Pal Sri Sedana)
+ * HALAMAN UTAMA: JodohPage (Ramalan Jodoh Tripramana)
  * ============================================================================
  * Halaman orkestrator fitur Ramalan Jodoh penanggalan Bali yang menyatukan:
  *  1. Header & Hero Banner dengan tombol Panduan (JodohHero).
  *  2. Form Masukan 2 Kolom Diri vs Pasangan + Fitur Swap (JodohFormSection).
- *  3. Modal Dialog Panduan Interaktif Berbasis Tab (JodohGuideModal).
+ *  3. Dialog panduan dan contoh perhitungan Tripramana (JodohGuideModal).
  *  4. Dynamic Document Title: Memperbarui judul tab browser secara reaktif.
  *  5. Dual-State Rendering (Sesuai fe_strategy.md):
- *     - Belum ada input: Menampilkan Form + Kartu Edukasi Pengantar Pal Sri Sedana.
+ *     - Belum ada input: Menampilkan Form + pengantar Tripramana.
  *     - Sedang memuat: Menampilkan JodohResultSectionSkeleton (CLS = 0).
  *     - Terjadi error: Menampilkan kartu error interaktif dengan tombol "Coba Lagi".
  *     - Berhasil: Menampilkan JodohResultSection lengkap (100% Real Data dari Go).
@@ -49,16 +49,9 @@ export default function JodohPage() {
   // BLOK 1: SINKRONISASI JUDUL TAB BROWSER (DYNAMIC DOCUMENT TITLE)
   // -------------------------------------------------------------------------
   useEffect(() => {
-    if (data && data.diri && data.pasangan) {
-      const skorFormatted =
-        data.skor_akhir % 1 === 0
-          ? `${data.skor_akhir.toFixed(0)}%`
-          : `${data.skor_akhir.toFixed(1)}%`;
-
-      document.title = `Kecocokan Jodoh: ${data.diri.nama} & ${data.pasangan.nama} (${skorFormatted} · ${data.kesimpulan}) | Kalender Bali`;
-    } else {
-      document.title = 'Ramalan Jodoh (Pal Sri Sedana) · Kecocokan Weton Bali | Kalender Bali';
-    }
+    document.title = data
+      ? `Tenung Tripramana · ${data.diri.nama} & ${data.pasangan.nama} | Kalender Bali`
+      : 'Ramalan Jodoh · Tenung Tripramana | Kalender Bali';
   }, [data]);
 
   // -------------------------------------------------------------------------

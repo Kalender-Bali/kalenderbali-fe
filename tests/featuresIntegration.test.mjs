@@ -57,6 +57,31 @@ test('Dashboard: DashboardDewasaAyu merender tanggal WITA dan daftar padewasan',
   assert.ok(html.includes('Amerta Gati'));
 });
 
+test('Dashboard: DashboardPiodalan merender item piodalan terdekat sebagai button interaktif modal', async () => {
+  const { DashboardPiodalan } = await server.ssrLoadModule('/src/features/dashboard/components/DashboardPiodalan.tsx');
+  const fixture = [
+    {
+      id: 'pio-2026-11-29',
+      rahina: 'Redite Kliwon Tolu',
+      daysRemaining: 0,
+      daysRemainingText: 'HARI INI',
+      topTemples: ['Pura Dalem Alas Harum'],
+      tanggalISO: '2026-11-29',
+      tanggalFormatted: '29 November 2026',
+      actionUrl: '/piodalan?tab=wewaran&saptawara=Redite&pancawara=Kliwon&wuku=Tolu&tahun=2026&searched=true',
+    },
+  ];
+
+  const html = renderToStaticMarkup(wrapRouter(React.createElement(DashboardPiodalan, { data: fixture })));
+  assert.ok(html.includes('Piodalan Terdekat'));
+  assert.ok(html.includes('HARI INI'));
+  assert.ok(html.includes('Redite Kliwon Tolu'));
+  assert.ok(html.includes('29 November 2026'));
+  assert.ok(html.includes('Pura Dalem Alas Harum'));
+  assert.match(html, /<button[^>]*aria-haspopup="dialog"[^>]*>[\s\S]*?Redite Kliwon Tolu[\s\S]*?<\/button>/);
+  assert.match(html, /<a[^>]*href="\/piodalan\?tab=bulan&amp;bulan=\d+&amp;tahun=\d+&amp;searched=true"[^>]*>[\s\S]*?Lihat selengkapnya[\s\S]*?<\/a>/);
+});
+
 test('Ramalan Sifat: RamalanSifatHero dan Skeleton merender komponen tanpa error', async () => {
   const { RamalanSifatHero } = await server.ssrLoadModule('/src/features/ramalan-sifat/components/RamalanSifatHero.tsx');
   const { RamalanSifatSkeleton, RamalanSifatResultSectionSkeleton } = await server.ssrLoadModule('/src/features/ramalan-sifat/components/RamalanSifatSkeleton.tsx');
@@ -123,4 +148,28 @@ test('Wariga Personal: WarigaPersonalHero merender judul dan breadcrumb', async 
   const html = renderToStaticMarkup(wrapRouter(React.createElement(WarigaPersonalHero)));
   assert.ok(html.includes('Wariga Personal'));
   assert.ok(html.includes('Layanan'));
+});
+
+test('Kelola Pura: waktu usulan selalu ditampilkan dalam WITA', async () => {
+  const { formatDateWITA, formatTimeWITA } = await server.ssrLoadModule('/src/features/kelola-pura/utils/kelolaPuraUtils.ts');
+  const previousZone = process.env.TZ;
+  try {
+    process.env.TZ = 'UTC';
+    assert.equal(formatDateWITA('2026-12-10T00:00:00+08:00'), '10 Desember 2026');
+    assert.equal(formatTimeWITA('2026-12-02T09:00:00+08:00'), '09:00 WITA');
+    assert.equal(formatTimeWITA('2026-12-02 09:00:00'), '09:00 WITA');
+  } finally {
+    if (previousZone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousZone;
+  }
+});
+
+test('Kelola Pura: hak usulan mengikuti Premium aktif atau manfaat peran', async () => {
+  const { canSubmitPuraProposal } = await server.ssrLoadModule('/src/features/kelola-pura/utils/kelolaPuraUtils.ts');
+  assert.equal(canSubmitPuraProposal({ role: 'Contributor' }), true);
+  assert.equal(canSubmitPuraProposal({ role: 'Member' }), true);
+  assert.equal(canSubmitPuraProposal({ role: 'Admin' }), true);
+  assert.equal(canSubmitPuraProposal({ role: 'User', isPremium: true, premiumExpiresAt: new Date(Date.now() - 1000).toISOString() }), false);
+  assert.equal(canSubmitPuraProposal({ role: 'User', isPremium: true, premiumExpiresAt: new Date(Date.now() + 3600000).toISOString() }), true);
+  assert.equal(canSubmitPuraProposal(null), false);
 });

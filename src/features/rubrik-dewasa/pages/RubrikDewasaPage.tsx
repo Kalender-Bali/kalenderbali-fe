@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { DataSkeleton } from '@/components/ui/DataSkeleton';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
-import { deleteRubrik, RUBRIK_PAGE_SIZE } from '../api/rubrikDewasaApi';
+import { deleteRubrik, MY_RUBRIK_PAGE_SIZE, RUBRIK_PAGE_SIZE } from '../api/rubrikDewasaApi';
 import { RubrikDeleteDialog } from '../components/RubrikDeleteDialog';
 import { rubrikInput, rubrikLabel, rubrikPanel, rubrikPrimary, rubrikSecondary } from '../components/rubrikStyles';
 import { useRubrikList, useRubrikMutation } from '../hooks/useRubrikDewasa';
@@ -25,8 +25,9 @@ function RubrikCatalog({ mine, canAuthor }: { mine: boolean; canAuthor: boolean 
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const search = params.get('q') ?? '';
+  const pageSize = mine ? MY_RUBRIK_PAGE_SIZE : RUBRIK_PAGE_SIZE;
   const rawPage = Number(params.get('page'));
-  const page = Number.isSafeInteger(rawPage) && rawPage > 0 && rawPage <= Math.floor(Number.MAX_SAFE_INTEGER / RUBRIK_PAGE_SIZE) ? rawPage : 1;
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 && rawPage <= Math.floor(Number.MAX_SAFE_INTEGER / pageSize) ? rawPage : 1;
   const query = useRubrikList(search, page, mine);
   const deletion = useRubrikMutation(deleteRubrik);
   const [showContributor, setShowContributor] = useState(() => new URLSearchParams(location.search).has('contributor_action') && !canAuthor);
@@ -39,7 +40,7 @@ function RubrikCatalog({ mine, canAuthor }: { mine: boolean; canAuthor: boolean 
     else setParams(params, { replace: true });
   }, [canAuthor, location.search, navigate, setParams]);
   const [toDelete, setToDelete] = useState<RubrikDewasa | null>(null);
-  const lastPage = Math.max(1, Math.ceil((query.data?.total ?? 0) / RUBRIK_PAGE_SIZE));
+  const lastPage = Math.max(1, Math.ceil((query.data?.total ?? 0) / pageSize));
   const title = mine ? 'Rubrik Saya' : 'Rubrik Dewasa Ayu';
   const catalogSearch = mine
     ? (location.state as RubrikNavigationState | null)?.catalogSearch ?? ''
@@ -67,19 +68,18 @@ function RubrikCatalog({ mine, canAuthor }: { mine: boolean; canAuthor: boolean 
       <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="space-y-1.5">
           <nav aria-label="Breadcrumb" className="text-xs font-semibold text-slate-500">
-            Wargabali / Layanan / {mine ? <Link to={`/rubrik-dewasa${catalogSearch}`} className="text-teal-700 dark:text-teal-300">Rubrik Dewasa Ayu</Link> : title}
-            {mine && ' / Rubrik Saya'}
+            Wargabali / Layanan / {mine && <><Link to={`/rubrik-dewasa${catalogSearch}`} className="hover:text-teal-700 dark:hover:text-teal-300">Rubrik Dewasa Ayu</Link> / </>}
+            <span aria-current="page" className="text-teal-700 dark:text-teal-300">{title}</span>
           </nav>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl lg:text-4xl dark:text-white">{title}</h1>
           {!mine && <p className="text-sm text-slate-500 dark:text-slate-400">Telusuri kriteria padewasan dan temukan tanggal yang sesuai.</p>}
         </div>
-        {!canAuthor && !mine && <button type="button" className={rubrikPrimary} onClick={() => setShowContributor(true)}>Buat Rubrik</button>}
         {canAuthor && (
           <div className="flex flex-wrap gap-2">
             {mine
               ? <Link to={`/rubrik-dewasa${catalogSearch}`} className={rubrikSecondary}>Katalog Rubrik</Link>
               : <Link to="/rubrik-dewasa/saya" state={navState} className={rubrikSecondary}>Rubrik Saya</Link>}
-            <Link to="/rubrik-dewasa/buat" state={navState} className={rubrikPrimary}>Buat Rubrik</Link>
+            {mine && <Link to="/rubrik-dewasa/buat" state={navState} className={rubrikPrimary}>Buat Rubrik</Link>}
           </div>
         )}
       </header>
@@ -104,7 +104,7 @@ function RubrikCatalog({ mine, canAuthor }: { mine: boolean; canAuthor: boolean 
             {page > 1 && <button type="button" className={`mt-3 ${rubrikSecondary}`} onClick={() => update(search, page - 1)}>Halaman sebelumnya</button>}
           </div>
         )}
-        {query.data && (
+        {query.data && (mine || search || query.data.data.length > 0) && (
           <div className="mt-5 space-y-5" aria-busy={query.isLoading}>
             {query.data.data.length > 0 && (
               <ul className="grid gap-4 md:grid-cols-2">
@@ -128,11 +128,11 @@ function RubrikCatalog({ mine, canAuthor }: { mine: boolean; canAuthor: boolean 
               </ul>
             )}
             {!query.data.data.length && <p className="text-sm text-slate-500 dark:text-slate-400">{mine && !search && page === 1 ? 'Anda belum membuat rubrik.' : 'Belum ada rubrik yang sesuai.'}</p>}
-            <nav aria-label="Halaman rubrik" className="flex flex-wrap items-center gap-3 text-sm">
+            {(mine ? lastPage > 1 : query.data.data.length > 0) && <nav aria-label="Halaman rubrik" className="flex flex-wrap items-center gap-3 text-sm">
               <button type="button" disabled={query.isLoading || page === 1} onClick={() => update(search, page - 1)} className={rubrikSecondary}>Sebelumnya</button>
               <span className="tabular-nums">Halaman {page}</span>
               <button type="button" disabled={query.isLoading || page >= lastPage} onClick={() => update(search, page + 1)} className={rubrikSecondary}>Berikutnya</button>
-            </nav>
+            </nav>}
           </div>
         )}
       </section>

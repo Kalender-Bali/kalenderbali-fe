@@ -166,6 +166,9 @@ export interface PiodalanTerdekatItem {
   wukuTitle: string; // "Saniscara Kliwon Uye"
   puraCountText: string; // "3 pura"
   dateStr?: string; // "YYYY-MM-DD" untuk navigasi langsung ke tanggal kalender
+  tanggalFormatted?: string; // "29 November 2026"
+  topTemples?: string[]; // ["Pura Dalem Alas Harum", "Pura Batu Madeg"]
+  totalPuras?: number; // Total pura pada hari tersebut (misal: 4)
 }
 
 /**

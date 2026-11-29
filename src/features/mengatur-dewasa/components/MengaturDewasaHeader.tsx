@@ -1,11 +1,5 @@
-import { formatFullIndoDate, getIndoDayName } from '@/features/kalender/utils/calendarUtils';
-
-interface MengaturDewasaHeaderProps {
-  today: string;
-}
-
 // Header mengikuti hierarki breadcrumb dan tipografi halaman layanan lain.
-export function MengaturDewasaHeader({ today }: MengaturDewasaHeaderProps) {
+export function MengaturDewasaHeader() {
   return (
     <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
       <div className="space-y-1.5">
@@ -21,9 +15,6 @@ export function MengaturDewasaHeader({ today }: MengaturDewasaHeaderProps) {
           Temukan tanggal berdasarkan kriteria kegiatan dalam penanggalan Bali.
         </p>
       </div>
-      <p className="text-xs font-semibold text-slate-500 tabular-nums">
-        {getIndoDayName(today)}, {formatFullIndoDate(today)}
-      </p>
     </div>
   );
 }

@@ -23,6 +23,19 @@ const { formatCardText } = await server.ssrLoadModule('/src/features/share-card/
 const { default: OtonanPage } = await server.ssrLoadModule('/src/features/otonan/pages/OtonanPage.tsx');
 const { validateBirthDate } = await server.ssrLoadModule('/src/features/otonan/utils/otonanUtils.ts');
 
+test('form Otonan awal menampilkan placeholder waktu lahir dan tahun', () => {
+  const client = new QueryClient();
+  try {
+    const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client },
+      React.createElement(MemoryRouter, { initialEntries: ['/otonan'] }, React.createElement(OtonanPage))));
+    assert.match(html, /<select id="birth-time"[^>]*required[^>]*text-slate-400/);
+    assert.match(html, /<option value="" disabled="" selected="">Pilih Waktu Lahir<\/option>/);
+    assert.match(html, /<input id="target-year"[^>]*placeholder="Masukkan Tahun Perhitungan"[^>]*value=""/);
+  } finally {
+    client.clear();
+  }
+});
+
 test('tanggal lahir yang diketik harus valid dan berada dalam rentang pemilih tanggal', () => {
   const today = '2026-11-21';
   for (const date of ['1970-01-01', '2000-02-29', today]) {

@@ -337,14 +337,14 @@ export const JodohFormSection: React.FC<JodohFormSectionProps> = ({
           )}
         </div>
 
-        {/* Tombol Utama Hitung Kecocokan */}
+        {/* Tombol Utama Hitung Tripramana */}
         <button
           type="submit"
           disabled={isLoading}
           className="h-11 px-6 rounded-xl bg-[#0e9f90] hover:bg-[#0c8a7d] active:bg-[#0a756a] text-white font-bold text-sm shadow-xs transition-all active:scale-98 cursor-pointer inline-flex items-center justify-center gap-2 [touch-action:manipulation] disabled:opacity-50"
         >
           <Sparkles className="w-4 h-4" />
-          <span>{isLoading ? 'Menghitung Tenung...' : 'Hitung Kecocokan'}</span>
+          <span>{isLoading ? 'Menghitung Tenung...' : 'Hitung Tripramana'}</span>
         </button>
       </div>
     </form>

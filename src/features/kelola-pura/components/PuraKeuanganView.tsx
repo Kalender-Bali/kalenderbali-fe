@@ -1,4 +1,3 @@
-import { hasActivePremium } from '@/lib/subscription';
 import React, { useState, useMemo } from 'react';
 import {
   Wallet,
@@ -18,13 +17,14 @@ import {
   usePuraFinanceData,
   useFinanceCategoriesData,
   useFinanceMutations,
-  useFinanceSubmissions,
+  usePuraSubmissions,
 } from '../hooks/useKelolaPura';
 import {
   formatRupiah,
   formatDateWITA,
   getPuraTypeBadgeStyle,
   formatPuraLocation,
+  canSubmitPuraProposal,
 } from '../utils/kelolaPuraUtils';
 import { FinanceEntryModal } from './FinanceEntryModal';
 import { FinanceSubmissionModal } from './FinanceSubmissionModal';
@@ -33,6 +33,7 @@ import { FinanceDeleteConfirmModal } from './FinanceDeleteConfirmModal';
 import { PremiumUpgradeModal } from './PremiumUpgradeModal';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAlertStore } from '@/stores/useAlertStore';
+import { DataSkeleton } from '@/components/ui/DataSkeleton';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
 
 /**
@@ -92,10 +93,7 @@ export const PuraKeuanganView: React.FC<PuraKeuanganViewProps> = ({
     managementProfile.manager?.some(manager => String(manager.user_id) === user?.id) === true);
 
   // Role Member Premium memiliki hak mengajukan draf usulan catatan kas baru
-  const isPremium = useMemo(() => {
-    if (!user) return false;
-    return hasActivePremium(user);
-  }, [user]);
+  const canSubmitProposal = canSubmitPuraProposal(user);
 
   // ============================================================================
   // 2. STATE FILTER KEUANGAN (TAHUN, KATEGORI, JENIS KAS)
@@ -127,7 +125,9 @@ export const PuraKeuanganView: React.FC<PuraKeuanganViewProps> = ({
   const { deleteEntry, isDeleting } = useFinanceMutations(puraId);
 
   // Hook antrean usulan kas dari member
-  const { submissions, pendingCount, markApproved, markRejected } = useFinanceSubmissions(puraId);
+  const { query: submissionsQuery, review } = usePuraSubmissions(puraId, isAdmin);
+  const submissions = submissionsQuery.data?.filter(item => item.kind === 'finance') ?? [];
+  const pendingCount = submissions.filter(item => item.status === 'pending').length;
 
   // Daftar opsi tahun yang tersedia dari data riil transaksi kas
   const availableYears = useMemo(() => {
@@ -229,7 +229,10 @@ export const PuraKeuanganView: React.FC<PuraKeuanganViewProps> = ({
             {isAdmin && (
               <button
                 type="button"
-                onClick={() => setShowSubmissionsDrawer((prev) => !prev)}
+                onClick={() => {
+                  if (!showSubmissionsDrawer) void submissionsQuery.refetch();
+                  setShowSubmissionsDrawer(!showSubmissionsDrawer);
+                }}
                 className={`min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                   pendingCount > 0
                     ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
@@ -250,12 +253,12 @@ export const PuraKeuanganView: React.FC<PuraKeuanganViewProps> = ({
             {!canManage && (
               <button
                 type="button"
-                onClick={() => setDialog({ kind: isAdmin || isPremium ? 'submission' : 'upgrade' })}
+                onClick={() => setDialog({ kind: canSubmitProposal ? 'submission' : 'upgrade' })}
                 className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-800 border border-slate-300 hover:bg-slate-50 active:scale-95 transition-all shadow-2xs cursor-pointer"
               >
                 <Send className="w-4 h-4 text-[#0e9f90]" aria-hidden="true" />
                 <span>Ajukan Usulan / Koreksi Kas</span>
-                {isPremium && (
+                {canSubmitProposal && (
                   <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
                 )}
               </button>
@@ -332,12 +335,21 @@ export const PuraKeuanganView: React.FC<PuraKeuanganViewProps> = ({
       {/* 6. DRAWER TINJAUAN USULAN MEMBER (KHUSUS ROLE ADMINISTRATOR)         */}
       {/* ==================================================================== */}
       {isAdmin && showSubmissionsDrawer && (
-        <FinanceSubmissionsDrawer
-          submissions={submissions}
-          onApprove={markApproved}
-          onReject={markRejected}
-          onClose={() => setShowSubmissionsDrawer(false)}
-        />
+        <>
+          {submissionsQuery.isError ? (
+            <QueryErrorState title="Gagal memuat usulan kas" error={submissionsQuery.error} onRetry={() => submissionsQuery.refetch()} />
+          ) : !submissionsQuery.data ? (
+            <DataSkeleton label="Memuat usulan kas" />
+          ) : (
+            <FinanceSubmissionsDrawer
+              submissions={submissions}
+              onDecide={(submission, approve) => review.mutate({ submission, approve })}
+              isDeciding={review.isPending}
+              onClose={() => setShowSubmissionsDrawer(false)}
+            />
+          )}
+          {review.error && <p role="alert" className="text-sm text-rose-700">{review.error.message}</p>}
+        </>
       )}
 
       {/* ==================================================================== */}

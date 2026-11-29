@@ -13,6 +13,8 @@ import type {
   PuraAcaraItem,
   CreatePiodalanPayload,
   CreateAcaraPayload,
+  CreatePuraSubmissionPayload,
+  PuraSubmission,
 } from '../types/kelolaPura.types';
 
 /**
@@ -301,3 +303,16 @@ export async function deleteFinanceEntry(entryId: number | string): Promise<void
   await apiClient.delete(`/finance/${entryId}`);
 }
 
+
+export async function fetchPuraSubmissions(puraId: string | number, signal?: AbortSignal) {
+  const response = await apiClient.get(`/puras/${puraId}/submissions`, { signal });
+  return apiArray<PuraSubmission>(response.data.data);
+}
+
+export async function createPuraSubmission(puraId: string | number, payload: CreatePuraSubmissionPayload, requestId: string) {
+  await apiClient.post(`/puras/${puraId}/submissions`, { ...payload, request_id: requestId });
+}
+
+export async function decidePuraSubmission(puraId: string | number, id: string, approve: boolean) {
+  await apiClient.put(`/puras/${puraId}/submissions/${id}`, { approve });
+}

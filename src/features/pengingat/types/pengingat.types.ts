@@ -41,6 +41,7 @@ export interface PengingatEntry {
   sourceLabel: string;
   repeat: boolean;
   alertDays: number[];
+  alertTime?: string;
   note: string;
   source?: PengingatSource;
   repeatLabel?: string | null;

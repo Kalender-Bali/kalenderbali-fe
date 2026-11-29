@@ -196,13 +196,20 @@ function ChatSession({ premiumExpiresAt, isAdmin }: { premiumExpiresAt?: string 
         setStatus(progress[update.stage] || 'Memproses permintaan Anda…');
       }, quota?.dev_unlimited === true);
       if (active.current) {
-        setRooms(previous => previous.map(r => (r.id === selected && (!r.title || !r.title.trim())) ? { ...r, title: message.slice(0, 60) } : r));
         setMessages(previous => [
           ...previous,
           ...(requiresChoice ? [userMessage] : []),
           { id: `${operation}-answer`, role: 'assistant', content: result.answer, keterangan: searched, links: relatedLinks(result.references), clarification: Boolean(result.clarification_reason), clarification_yes_no: Boolean(result.clarification_reason) && result.clarification_yes_no === true },
         ]);
         setPendingChoice(null);
+        if (!rooms.find(item => item.id === selected)?.title?.trim()) {
+          void chatApi.rooms().then(items => {
+            const title = items.find(item => item.id === selected)?.title?.trim();
+            if (active.current && title) {
+              setRooms(previous => previous.map(item => item.id === selected && !item.title?.trim() ? { ...item, title } : item));
+            }
+          }).catch(() => { /* Judul bisa dimuat lagi setelah jawaban berikutnya. */ });
+        }
       }
     } catch (cause) {
       if (active.current) {

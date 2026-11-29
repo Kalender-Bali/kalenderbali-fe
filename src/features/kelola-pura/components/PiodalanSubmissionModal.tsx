@@ -9,7 +9,7 @@ import {
   FileText,
   CalendarDays,
 } from 'lucide-react';
-import { usePiodalanSubmissions } from '../hooks/useKelolaPura';
+import { usePuraSubmissionCreate } from '../hooks/useKelolaPura';
 import { getTodayWITA } from '../utils/kelolaPuraUtils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAlertStore } from '@/stores/useAlertStore';
@@ -46,25 +46,30 @@ export const PiodalanSubmissionModal: React.FC<PiodalanSubmissionModalProps> = (
   puraName,
   onSuccess,
 }) => {
-  const { user } = useAuthStore();
+  const user = useAuthStore(state => state.user);
   const { showAlert } = useAlertStore();
-  const { addPiodalanSubmission } = usePiodalanSubmissions(puraId);
+  const submission = usePuraSubmissionCreate(puraId);
+  const { isPending: isSubmitting, reset } = submission;
+  const close = useCallback(() => {
+    if (isSubmitting) return;
+    reset();
+    onClose();
+  }, [isSubmitting, reset, onClose]);
 
   // State Formulir (Tanggal diinisialisasi ke zona waktu WITA absolut agar presisi)
   const [ceremonyDate, setCeremonyDate] = useState<string>(() => getTodayWITA());
   const [description, setDescription] = useState<string>('Piodalan Ageng Pura');
   const [levelId, setLevelId] = useState<number | ''>(2);
   const [reason, setReason] = useState<string>('');
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Handle tombol Escape keyboard
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        close();
       }
     },
-    [onClose]
+    [close]
   );
 
   useEffect(() => {
@@ -83,36 +88,26 @@ export const PiodalanSubmissionModal: React.FC<PiodalanSubmissionModalProps> = (
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     if (!ceremonyDate) {
       showAlert('Tanggal piodalan wajib diisi!');
       return;
     }
 
-    setIsSubmitting(true);
-
-    const levelNames: Record<number, string> = {
-      1: 'Nista',
-      2: 'Madya',
-      3: 'Utama',
-    };
-
-    addPiodalanSubmission({
-      pura_id: puraId,
-      pura_name: puraName,
-      user_id: String(user?.id || 'guest'),
-      user_name: user?.name || 'Member Wargabali',
-      user_email: user?.email || '-',
-      ceremony_date: ceremonyDate,
-      description: description.trim() || 'Piodalan Ageng Pura',
-      level_id: levelId !== '' ? Number(levelId) : null,
-      level_name: levelId !== '' ? levelNames[Number(levelId)] : undefined,
-      reason: reason.trim() || undefined,
-    });
-
-    setIsSubmitting(false);
+    try {
+      await submission.mutateAsync({
+        kind: 'piodalan',
+        ceremony_date: ceremonyDate,
+        description: description.trim() || 'Piodalan Ageng Pura',
+        level_id: levelId === '' ? null : levelId,
+        reason: reason.trim() || undefined,
+      });
+    } catch {
+      return;
+    }
     showAlert('Usulan jadwal piodalan berhasil diajukan untuk ditinjau oleh Admin!');
     if (onSuccess) onSuccess();
     onClose();
@@ -128,7 +123,7 @@ export const PiodalanSubmissionModal: React.FC<PiodalanSubmissionModalProps> = (
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
+        onClick={close}
         aria-hidden="true"
       />
 
@@ -155,7 +150,8 @@ export const PiodalanSubmissionModal: React.FC<PiodalanSubmissionModalProps> = (
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
+            disabled={isSubmitting}
             aria-label="Tutup formulir usulan"
             className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors flex items-center justify-center cursor-pointer"
           >
@@ -257,7 +253,7 @@ export const PiodalanSubmissionModal: React.FC<PiodalanSubmissionModalProps> = (
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               disabled={isSubmitting}
               className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all cursor-pointer"
             >
@@ -272,6 +268,7 @@ export const PiodalanSubmissionModal: React.FC<PiodalanSubmissionModalProps> = (
               <span>Kirim Usulan Odalan</span>
             </button>
           </div>
+          {submission.error && <p role="alert" className="text-sm text-rose-700">{submission.error.message}</p>}
         </form>
       </div>
     </div>,

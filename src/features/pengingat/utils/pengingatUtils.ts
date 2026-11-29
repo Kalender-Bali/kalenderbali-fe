@@ -36,7 +36,8 @@ export function getConditionLabel(condition: PengingatCondition): string {
 
 export function getAlertLabel(entry: PengingatEntry): string {
   const days = [...entry.alertDays].sort((a, b) => b - a).map(day => day === 0 ? 'Hari H' : `H-${day}`);
-  return days.join(', ');
+  const time = (entry.alertTime || '00:00').replace(':', '.');
+  return `${days.join(', ')} · ${time} WITA`;
 }
 
 export function sortReminders(entries: PengingatEntry[], today: string): PengingatEntry[] {

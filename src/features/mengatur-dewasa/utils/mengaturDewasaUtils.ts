@@ -1,10 +1,10 @@
-import { toISODateString } from '@/features/kalender/utils/calendarUtils';
+import { getTodayWITA, toISODateString } from '@/features/kalender/utils/calendarUtils';
 import type { CriteriaDraftGroup, CriteriaDraftItem, CustomCriteriaDraft, DewasaActivity, DewasaCriteriaField, DewasaCriteriaSummary, DewasaCriteriaValue, DewasaCriterion, DewasaCustomRules, MengaturDewasaSearchRequest } from '../types/mengaturDewasa.types';
 
 let nextDraftId = 0;
 
 // URL hanya membawa konteks navigasi; kriteria pribadi tetap di state lokal.
-export function readDewasaUrlContext(params: URLSearchParams, today: string) {
+export function readDewasaUrlContext(params: URLSearchParams, today: string = getTodayWITA()) {
   const [todayYear, todayMonth] = today.split('-').map(Number);
   const month = Number(params.get('month'));
   const year = Number(params.get('year'));
@@ -16,12 +16,12 @@ export function readDewasaUrlContext(params: URLSearchParams, today: string) {
     activityId: /^[1-9]\d{0,19}$/.test(activity) ? activity : '',
   };
 }
-export function createCriteriaItem(): CriteriaDraftItem {
-  return { id: `criteria-${++nextDraftId}`, field: '', value: '' };
+export function createCriteriaItem(field = '', value = ''): CriteriaDraftItem {
+  return { id: `criteria-${++nextDraftId}`, field, value };
 }
 
-export function createCriteriaGroup(): CriteriaDraftGroup {
-  return { id: `group-${++nextDraftId}`, items: [createCriteriaItem()] };
+export function createCriteriaGroup(initialField = '', initialValue = ''): CriteriaDraftGroup {
+  return { id: `group-${++nextDraftId}`, items: [createCriteriaItem(initialField, initialValue)] };
 }
 
 // Batasi dan bentuk ulang draft setelah login; semua nilai tetap divalidasi lagi terhadap API.
@@ -65,20 +65,27 @@ export function buildCustomRules(
       const items: DewasaCriterion[] = [];
       for (const item of group.items) {
         if (++count > 100) return null;
-        const field = definitions.get(item.field);
-        if (!field || !item.value) return null;
+        const itemField = item.field || (definitions.has('ekawara') ? 'ekawara' : fields[0]?.field ?? '');
+        const field = definitions.get(itemField);
+        if (!field) return null;
+        let itemValue = item.value;
+        if (!itemValue && field.field === 'ekawara') {
+          const luang = valuesByField['ekawara']?.find((v) => v.name.trim().toLowerCase() === 'luang');
+          if (luang) itemValue = luang.id;
+        }
+        if (!itemValue) return null;
         let criterion: DewasaCriterion;
         if (field.value_kind === 'reference_value') {
-          if (!valuesByField[field.field]?.some((value) => value.id === item.value)) return null;
-          criterion = { field: field.field, value_id: item.value };
+          if (!valuesByField[field.field]?.some((value) => value.id === itemValue)) return null;
+          criterion = { field: field.field, value_id: itemValue };
         } else if (field.value_kind === 'integer') {
-          if (!/^\d+$/.test(item.value)) return null;
-          const number = Number(item.value);
+          if (!/^\d+$/.test(itemValue)) return null;
+          const number = Number(itemValue);
           if (!Number.isSafeInteger(number) || number < field.min || number > field.max) return null;
           criterion = { field: field.field, value: number };
         } else {
-          if (!field.allowed_values.includes(item.value)) return null;
-          criterion = { field: field.field, value: item.value };
+          if (!field.allowed_values.includes(itemValue)) return null;
+          criterion = { field: field.field, value: itemValue };
         }
         const key = `${criterion.field}:${'value_id' in criterion ? criterion.value_id : criterion.value}`;
         if (seen.has(key)) return null;
@@ -143,7 +150,7 @@ function buildMonthRange(month: number, year: number) {
   return {
     tanggal_mulai: toISODateString(year, month, 1),
     tanggal_selesai: toISODateString(year, month, lastDay),
-    include_rejected: true,
+    include_rejected: false,
     include_calendar: true,
   };
 }

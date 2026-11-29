@@ -24,6 +24,7 @@ export function PengingatAddDialog({ title, description, nameLabel, namePlacehol
   const formId = useId();
   const [name, setName] = useState('');
   const [alertDays, setAlertDays] = useState([1, 0]);
+  const [alertTime, setAlertTime] = useState('08:00');
   const [repeat, setRepeat] = useState(Boolean(policy?.canRepeat));
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -45,14 +46,14 @@ export function PengingatAddDialog({ title, description, nameLabel, namePlacehol
       if (!policy) { setError('Batas paket belum dapat diperiksa. Coba lagi setelah status paket dimuat.'); return; }
       if (!candidate || candidate.nextDate < today) { setError('Pilih jadwal mendatang dari hasil fitur terlebih dahulu.'); return; }
       if (showName && requireName && !name.trim()) { setError('Lengkapi nama catatan terlebih dahulu.'); return; }
-      if (!alertDays.length) { setError('Pilih setidaknya satu waktu pengingat.'); return; }
+      if (!alertDays.length) { setError('Pilih setidaknya satu hari pengingat.'); return; }
       savingRef.current = true; setSaving(true); setError('');
       try { await onSave({
         id: crypto.randomUUID(), kind: candidate.kind, title: (showName && name.trim()) || candidate.title,
         nextDate: candidate.nextDate, eventTime: candidate.eventTime, condition: structuredClone(candidate.condition),
         origin: candidate.origin, sourceLabel: candidate.sourceLabel, source: structuredClone(candidate.source),
         repeatLabel: candidate.repeatLabel, repeat: Boolean(policy.canRepeat && candidate.repeatLabel && repeat),
-        alertDays: [...alertDays], note: note.trim(),
+        alertDays: [...alertDays], alertTime, note: note.trim(),
       }); } catch (failure) { setError(toApiError(failure).message || 'Pengingat belum berhasil disimpan.'); }
       finally { savingRef.current = false; setSaving(false); }
     }}>
@@ -61,12 +62,15 @@ export function PengingatAddDialog({ title, description, nameLabel, namePlacehol
         {candidate.repeatLabel && policy?.canRepeat ? <div className="mt-2"><PengingatSelect value={repeat ? 'berulang' : 'sekali'} onChange={value => setRepeat(value === 'berulang')}><option value="berulang">{candidate.repeatLabel}</option><option value="sekali">Hanya jadwal yang dipilih</option></PengingatSelect><p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Perulangan berjalan selama Premium aktif.</p></div> : <><p className="mt-1.5 text-sm font-semibold text-slate-700 dark:text-slate-300">Hanya jadwal yang dipilih</p>{candidate.repeatLabel && policy?.tier === 'Free' && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Pengingat berulang tersedia untuk <Link to="/premium" className="font-bold text-teal-700 dark:text-teal-300 underline">Premium</Link>.</p>}</>}
       </div>}
       <fieldset className="space-y-3">
-        <legend className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-3">Waktu pengingat</legend>
+        <legend className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-3">Hari pengingat</legend>
         <div className="flex flex-wrap gap-2">{[7, 3, 1, 0].map(day => <label key={day} className={`inline-flex items-center gap-2 rounded-xl border px-3 min-h-11 text-xs sm:text-sm font-semibold cursor-pointer tabular-nums ${alertDays.includes(day) ? 'bg-teal-50 dark:bg-teal-950/40 border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300' : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'}`}><input type="checkbox" checked={alertDays.includes(day)} onChange={event => setAlertDays(current => event.target.checked ? [...current, day] : current.filter(value => value !== day))} className="w-3.5 h-3.5 accent-teal-600" />{day ? `H-${day}` : 'Hari H'}</label>)}</div>
       </fieldset>
+      <PengingatField label="Jam pengingat (WITA)">
+        <input type="time" required value={alertTime} onChange={event => setAlertTime(event.target.value)} className={`${PENGINGAT_INPUT} sm:max-w-48`} />
+      </PengingatField>
       <PengingatField label="Catatan persiapan (opsional)"><textarea maxLength={500} rows={2} value={note} onChange={event => setNote(event.target.value)} placeholder="Persiapan yang perlu diingat…" className={`${PENGINGAT_INPUT} h-auto py-3 resize-y font-normal leading-relaxed`} /></PengingatField>
       {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-300 flex items-start gap-2"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />{error}</p>}
-      <p className="text-xs text-slate-400 dark:text-slate-500 leading-relaxed">Pengingat disimpan ke akunmu. Notifikasi muncul di lonceng sejak awal hari pengingat dalam WITA.</p>
+      <p className="text-xs text-slate-400 dark:text-slate-500 leading-relaxed">Pengingat tersimpan di akunmu. Notifikasi muncul di lonceng sesuai hari dan jam pengingat.</p>
     </form>
     </fieldset>
   </PengingatModal>;

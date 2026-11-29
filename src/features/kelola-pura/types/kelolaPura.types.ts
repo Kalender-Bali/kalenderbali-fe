@@ -212,27 +212,6 @@ export interface UpdateFinanceEntryPayload {
   note?: string;
 }
 
-/**
- * Data draf usulan perubahan kas yang dikirimkan oleh Member (Premium)
- * untuk ditinjau dan disetujui (Approve) atau ditolak (Reject) oleh Admin:
- */
-export interface FinanceSubmission {
-  id: string;
-  pura_id: number;
-  pura_name: string;
-  user_id: string;
-  user_name: string;
-  user_email: string;
-  entry_type: 'debit' | 'kredit';
-  amount: number;
-  category_id: number;
-  category_name: string;
-  transaction_date: string;
-  note: string;
-  status: 'pending' | 'approved' | 'rejected';
-  created_at: string;
-}
-
 // ==============================================================================
 // 4. STRUKTUR DATA PIODALAN & ACARA PURA
 // ==============================================================================
@@ -297,44 +276,49 @@ export interface CreateAcaraPayload {
   pic_phone?: string;
 }
 
-/**
- * Usulan jadwal piodalan baru yang diajukan oleh Member:
- */
-export interface PiodalanSubmission {
+interface SubmissionDetails {
   id: string;
-  pura_id: number;
-  pura_name: string;
-  user_id: string;
+  status: 'pending' | 'approved' | 'rejected';
   user_name: string;
   user_email: string;
+  label: string;
+}
+
+export interface FinanceSubmissionPayload {
+  entry_type: 'debit' | 'kredit';
+  amount: number;
+  category_id: number;
+  transaction_date: string;
+  note: string;
+}
+
+export interface PiodalanSubmissionPayload {
   ceremony_date: string;
   description: string;
   level_id?: number | null;
-  level_name?: string;
   reason?: string;
-  status: 'pending' | 'approved' | 'rejected';
-  created_at: string;
 }
 
-/**
- * Usulan tahapan susunan acara piodalan yang diajukan oleh Member:
- */
-export interface AcaraSubmission {
-  id: string;
+export interface AcaraSubmissionPayload {
   piodalan_id: number;
-  pura_id: number;
-  pura_name: string;
-  user_id: string;
-  user_name: string;
-  user_email: string;
   name: string;
   event_at: string;
   level_id?: number | null;
-  level_name?: string;
   pic_name?: string;
   pic_phone?: string;
   reason?: string;
-  status: 'pending' | 'approved' | 'rejected';
-  created_at: string;
 }
 
+type PuraSubmissionContent =
+  | { kind: 'finance'; payload: FinanceSubmissionPayload }
+  | { kind: 'piodalan'; payload: PiodalanSubmissionPayload }
+  | { kind: 'acara'; payload: AcaraSubmissionPayload };
+
+export type PuraSubmission = SubmissionDetails & PuraSubmissionContent;
+export type FinanceSubmission = Extract<PuraSubmission, { kind: 'finance' }>;
+export type PiodalanSubmission = Extract<PuraSubmission, { kind: 'piodalan' }>;
+export type AcaraSubmission = Extract<PuraSubmission, { kind: 'acara' }>;
+export type CreatePuraSubmissionPayload =
+  | ({ kind: 'finance' } & FinanceSubmissionPayload)
+  | ({ kind: 'piodalan' } & PiodalanSubmissionPayload)
+  | ({ kind: 'acara' } & AcaraSubmissionPayload);

@@ -28,6 +28,7 @@ import type {
   UpcomingHariRayaItem,
 } from '../types/dashboard.types';
 import type { PuraObservanceItem } from '@/features/piodalan/types/piodalan.types';
+import { enrichPadewasanItem } from '@/features/ala-ayuning-dewasa/constants/masterPadewasanData';
 import { getHariRayaSubtext } from '../data/dashboardMockData';
 
 /** Ringkasan dashboard berpusat pada hari ini, tanpa meminta pilihan kegiatan. */
@@ -43,12 +44,16 @@ export function buildDashboardDewasaAyu(
       : summary.total === 0
         ? 'Tidak ada padewasan aktif yang tercatat hari ini.'
         : `Terdapat ${summary.total} padewasan aktif hari ini. Berikut ringkasan anjuran dan pantangan yang tercatat.`,
-    items: (summary?.items ?? []).slice(0, 3).map((item) => ({
-      id: item.id,
-      nama: item.nama,
-      keterangan: item.keterangan || '',
-      tag: 'PADEWASAN',
-    })),
+    items: (summary?.items ?? []).slice(0, 3).map((item) => {
+      const enriched = enrichPadewasanItem(item);
+      return {
+        id: enriched.id,
+        nama: enriched.nama,
+        keterangan: enriched.keterangan || '',
+        tag: 'PADEWASAN',
+        severity_code: enriched.severity_code,
+      };
+    }),
     actionUrl: `/ala-ayuning-dewasa?mode=date&date=${todayWITA}`,
   };
 }

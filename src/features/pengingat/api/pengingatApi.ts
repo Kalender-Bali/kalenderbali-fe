@@ -17,7 +17,7 @@ export function reminderCreatePayload(entry: PengingatEntry) {
   if (!source) throw new Error('Pilih jadwal dari fitur sumber terlebih dahulu.');
   return {
     kind: entry.kind, title: entry.title, nextDate: entry.nextDate, repeat: entry.repeat,
-    alertDays: entry.alertDays, note: entry.note,
+    alertDays: entry.alertDays, alertTime: entry.alertTime, note: entry.note,
     source: source.feature === 'piodalan-pribadi' || source.feature === 'hari-raya-pribadi'
       ? { feature: source.feature, condition: source.condition }
       : { feature: source.feature, request: source.request },

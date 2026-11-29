@@ -62,18 +62,27 @@ export const DUMMY_UPCOMING_PIODALAN: PiodalanTerdekatItem[] = [
     dayNumber: '05',
     wukuTitle: 'Saniscara Kliwon Uye',
     puraCountText: '3 pura',
+    dateStr: '2026-11-05',
+    tanggalFormatted: '5 November 2026',
+    topTemples: ['Pura Silayukti', 'Pura Dasar Bhuana Gelgel'],
   },
   {
     id: 'up-2',
     dayNumber: '10',
     wukuTitle: 'Buda Wage Menail',
     puraCountText: '7 pura',
+    dateStr: '2026-11-10',
+    tanggalFormatted: '10 November 2026',
+    topTemples: ['Pura Uluwatu', 'Pura Taman Ayun Mengwi'],
   },
   {
     id: 'up-3',
     dayNumber: '30',
     wukuTitle: 'Buda Kliwon Ugu',
     puraCountText: '5 pura',
+    dateStr: '2026-11-30',
+    tanggalFormatted: '30 November 2026',
+    topTemples: ['Pura Puseh Ubung Kupang', 'Pura Batu Madeg'],
   },
 ];
 

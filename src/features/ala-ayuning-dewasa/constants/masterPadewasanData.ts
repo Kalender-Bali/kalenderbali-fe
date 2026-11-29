@@ -1341,7 +1341,11 @@ export const MASTER_PADEWASAN_MAP: Record<string, PadewasanItem> = MASTER_PADEWA
 );
 
 export function enrichPadewasanItem(item: PadewasanItem): PadewasanItem {
-  const master = MASTER_PADEWASAN_MAP[String(item.id)];
+  let master: PadewasanItem | undefined = MASTER_PADEWASAN_MAP[String(item.id)];
+  if (!master && item.nama) {
+    const trimmed = item.nama.trim().toLowerCase();
+    master = MASTER_PADEWASAN_LIST.find((m) => m.nama.trim().toLowerCase() === trimmed);
+  }
   if (!master) return item;
 
   const isPlaceholderName = !item.nama || item.nama.startsWith('Padewasan #');
@@ -1349,6 +1353,7 @@ export function enrichPadewasanItem(item: PadewasanItem): PadewasanItem {
 
   return {
     ...item,
+    id: item.id || master.id,
     nama: isPlaceholderName ? master.nama : item.nama,
     keterangan: isMissingDesc ? master.keterangan : item.keterangan,
     severity_code: item.severity_code || master.severity_code || '4',

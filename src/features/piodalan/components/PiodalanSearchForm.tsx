@@ -195,9 +195,9 @@ export const PiodalanSearchForm: React.FC<PiodalanSearchFormProps> = ({
                   value={filter.saptawara || ''}
                   onChange={(e) => onFilterChange({ saptawara: e.target.value })}
                   required
-                  className="w-full h-11 px-4 pr-10 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all appearance-none cursor-pointer"
+                  className={`w-full h-11 px-4 pr-10 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all appearance-none cursor-pointer ${!filter.saptawara ? 'text-slate-400!' : ''}`}
                 >
-                  <option value="">-- Pilih Saptawara --</option>
+                  <option value="" disabled>Pilih Saptawara</option>
                   {saptawaraList.map((item) => (
                     <option key={item.id} value={item.name}>
                       {item.name}
@@ -222,9 +222,9 @@ export const PiodalanSearchForm: React.FC<PiodalanSearchFormProps> = ({
                   value={filter.pancawara || ''}
                   onChange={(e) => onFilterChange({ pancawara: e.target.value })}
                   required
-                  className="w-full h-11 px-4 pr-10 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all appearance-none cursor-pointer"
+                  className={`w-full h-11 px-4 pr-10 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all appearance-none cursor-pointer ${!filter.pancawara ? 'text-slate-400!' : ''}`}
                 >
-                  <option value="">-- Pilih Pancawara --</option>
+                  <option value="" disabled>Pilih Pancawara</option>
                   {pancawaraList.map((item) => (
                     <option key={item.id} value={item.name}>
                       {item.name}
@@ -249,9 +249,9 @@ export const PiodalanSearchForm: React.FC<PiodalanSearchFormProps> = ({
                   value={filter.wuku || ''}
                   onChange={(e) => onFilterChange({ wuku: e.target.value })}
                   required
-                  className="w-full h-11 px-4 pr-10 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all appearance-none cursor-pointer"
+                  className={`w-full h-11 px-4 pr-10 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all appearance-none cursor-pointer ${!filter.wuku ? 'text-slate-400!' : ''}`}
                 >
-                  <option value="">-- Pilih Wuku --</option>
+                  <option value="" disabled>Pilih Wuku</option>
                   {wukuList.map((item) => (
                     <option key={item.id} value={item.name}>
                       {item.name}

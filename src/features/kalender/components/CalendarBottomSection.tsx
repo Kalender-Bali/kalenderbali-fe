@@ -1,9 +1,12 @@
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { KalenderHarian, HariRayaItem, PiodalanTerdekatItem } from '../types/kalender.types';
-import { formatFullIndoDate, getHariRayaBadgeStyle } from '../utils/calendarUtils';
+import { formatFullIndoDate, getHariRayaBadgeStyle, getIndoDayName } from '../utils/calendarUtils';
 import { HariRayaDetailModal } from './HariRayaDetailModal';
+import { PiodalanDetailModal } from '@/features/piodalan/components/PiodalanDetailModal';
+import type { PiodalanScheduleItem } from '@/features/piodalan/types/piodalan.types';
 
 /**
  * ============================================================================
@@ -48,12 +51,57 @@ export const CalendarBottomSection: React.FC<CalendarBottomSectionProps> = ({
   isPiodalanLoading,
   onRetryPiodalan,
 }) => {
+  const navigate = useNavigate();
+
   // Evaluasi daftar piodalan: 100% data riil dari mesin piodalan backend Go
   const piodalanDisplayList = monthlyPiodalans || [];
   const piodalanTotalLocations = monthlyPiodalanTotal ?? 0;
 
   // State untuk modal penjelasan hari raya yang dipilih
   const [selectedHoliday, setSelectedHoliday] = useState<HariRayaItem | null>(null);
+
+  // State untuk modal rincian piodalan (wariga & penanggalan) yang dipilih
+  const [selectedPiodalanSchedule, setSelectedPiodalanSchedule] = useState<PiodalanScheduleItem | null>(null);
+
+  const handlePiodalanClick = (pio: PiodalanTerdekatItem) => {
+    if (pio.dateStr) {
+      onSelectDate(pio.dateStr);
+    }
+    const dateStr = pio.dateStr || '';
+    const day = dateStr ? dateStr.split('-')[2] : pio.dayNumber;
+    const formattedDate =
+      pio.tanggalFormatted ||
+      (dateStr ? formatFullIndoDate(dateStr) : `${pio.dayNumber} ${pio.wukuTitle}`);
+    const dayName = dateStr ? getIndoDayName(dateStr) : '';
+
+    const scheduleItem: PiodalanScheduleItem = {
+      id: `wariga-${dateStr || pio.id}`,
+      dateStr: dateStr,
+      formattedDate: formattedDate,
+      dayName: dayName,
+      dateBadge: {
+        day: day || '01',
+        month: 'BALI',
+        colorVariant: 'teal',
+      },
+      puraName:
+        pio.topTemples && pio.topTemples.length > 0
+          ? pio.topTemples[0]
+          : 'Pura di Bali',
+      puraId: 0,
+      location: 'Bali, Indonesia',
+      fullAddress: 'Bali, Indonesia',
+      puraType: 'Kahyangan Jagat',
+      penanggalan: pio.wukuTitle,
+      cycleInfo: 'Pawukon 210 hari',
+      timeString: null,
+    };
+    setSelectedPiodalanSchedule(scheduleItem);
+  };
+
+  const handleAddReminder = (dateStr: string) => {
+    navigate(`/pengingat?tab=tambah&tanggal=${dateStr}`);
+  };
 
   // State halaman saat ini untuk paginasi kartu hari raya
   const [currentPage, setCurrentPage] = useState(0);
@@ -215,34 +263,85 @@ export const CalendarBottomSection: React.FC<CalendarBottomSectionProps> = ({
               Tidak ada agenda piodalan terdekat yang belum lewat.
             </div>
           ) : (
-            piodalanDisplayList.map((pio) => (
-              <div
-                key={pio.id}
-                onClick={() => {
-                  // Jika memiliki tanggal spesifik, klik akan memfokuskan kalender ke tanggal tersebut
-                  if ('dateStr' in pio && typeof pio.dateStr === 'string' && pio.dateStr) {
-                    onSelectDate(pio.dateStr);
-                  }
-                }}
-                className="flex items-center justify-between p-3 rounded-xl border border-slate-100/90 bg-[#f8fafc] hover:bg-slate-100/70 transition-colors cursor-pointer group [touch-action:manipulation]"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#e6f7f5] text-[#0d9488] font-black text-sm flex items-center justify-center shrink-0 tabular-nums">
-                    {pio.dayNumber}
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-xs sm:text-sm font-bold text-[#0f172a] block truncate group-hover:text-[#0d9488] transition-colors">
-                      {pio.wukuTitle}
-                    </span>
-                    <span className="text-xs text-slate-400 font-medium block tabular-nums">
-                      {pio.puraCountText}
-                    </span>
-                  </div>
-                </div>
+            piodalanDisplayList.map((pio) => {
+              const primaryTemple =
+                pio.topTemples && pio.topTemples.length > 0
+                  ? pio.topTemples[0]
+                  : pio.puraCountText || 'Jadwal Piodalan Pura';
 
-                <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-500 transition-colors shrink-0" />
-              </div>
-            ))
+              const totalCount = pio.totalPuras ?? (pio.topTemples ? pio.topTemples.length : 1);
+              const extraCount = Math.max(0, totalCount - 1);
+
+              const fullTooltip =
+                pio.topTemples && pio.topTemples.length > 0
+                  ? pio.topTemples.join(' · ') +
+                    (totalCount > pio.topTemples.length ? ` (+${totalCount - pio.topTemples.length} pura lainnya)` : '')
+                  : pio.puraCountText;
+
+              const formattedDate =
+                pio.tanggalFormatted ||
+                (pio.dateStr ? formatFullIndoDate(pio.dateStr) : '');
+
+              return (
+                <button
+                  key={pio.id}
+                  type="button"
+                  onClick={() => handlePiodalanClick(pio)}
+                  aria-haspopup="dialog"
+                  title={`Klik untuk melihat detail piodalan ${pio.wukuTitle}`}
+                  className="w-full text-left flex items-center gap-3 p-2.5 sm:p-3 rounded-xl bg-[#f8fafc] border border-slate-200/70 hover:border-teal-300 hover:bg-white hover:shadow-2xs transition-all cursor-pointer group [touch-action:manipulation] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+                >
+                  {/* Ikon Vektor Siluet Pelinggih Pura Bali di Kotak Mint */}
+                  <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#e6f7f5] border border-[#ccf0ea] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
+                    <svg
+                      viewBox="0 0 32 32"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="w-5 h-5 text-[#0e9f90]"
+                      aria-label="Ikon Pelinggih Pura"
+                    >
+                      {/* Ujung puncak / mustika pelinggih */}
+                      <path d="M16 4v4" />
+                      {/* Atap pelinggih */}
+                      <path d="M10 12l6-4 6 4" />
+                      {/* Tiang penyangga pelinggih */}
+                      <path d="M12 12v11" />
+                      <path d="M20 12v11" />
+                      {/* Bebaturan lantai dasar pelinggih */}
+                      <path d="M8 23h16" />
+                      <path d="M6 27h20" />
+                    </svg>
+                  </div>
+
+                  {/* Informasi Nama Rahina, Tanggal, & Daftar Pura */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs sm:text-sm font-bold text-[#0f172a] group-hover:text-[#0e9f90] transition-colors truncate">
+                        {pio.wukuTitle}
+                      </h4>
+                      {formattedDate && (
+                        <span className="text-[10px] font-bold text-slate-400 tabular-nums shrink-0">
+                          {formattedDate}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-0.5 min-w-0" title={fullTooltip}>
+                      <span className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">
+                        {primaryTemple}
+                      </span>
+                      {extraCount > 0 && (
+                        <span className="shrink-0 text-[10px] font-extrabold text-[#0d9488] bg-[#e6f7f5] border border-teal-200/60 px-1.5 py-0.5 rounded-md tabular-nums leading-none">
+                          +{extraCount} pura
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
       </div>
@@ -255,6 +354,16 @@ export const CalendarBottomSection: React.FC<CalendarBottomSectionProps> = ({
         onClose={() => setSelectedHoliday(null)}
         holidayId={selectedHoliday.id}
         holidayName={selectedHoliday.nama}
+      />
+    )}
+
+    {/* Modal Dialog Detail Wariga & Penanggalan Piodalan yang Diklik */}
+    {selectedPiodalanSchedule && (
+      <PiodalanDetailModal
+        isOpen={Boolean(selectedPiodalanSchedule)}
+        onClose={() => setSelectedPiodalanSchedule(null)}
+        schedule={selectedPiodalanSchedule}
+        onAddReminder={handleAddReminder}
       />
     )}
   </>

@@ -209,6 +209,8 @@ export interface AlahingDewasaMeta {
   borderStyle: string;
   textStyle: string;
   keterangan: string;
+  kaidahSastra: string;
+  petunjukPraktis: string;
 }
 
 /**
@@ -220,38 +222,46 @@ export function getAlahingDewasaMeta(severityCode?: string): AlahingDewasaMeta {
       return {
         level: 'Tingkat 1',
         label: 'Alahing Sasih',
-        badgeStyle: 'bg-rose-50 text-rose-800 border-rose-200',
-        borderStyle: 'border-rose-200',
-        textStyle: 'text-rose-700',
+        badgeStyle: 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60',
+        borderStyle: 'border-amber-200 dark:border-amber-800',
+        textStyle: 'text-amber-800 dark:text-amber-300',
         keterangan: 'Kekuatan larangan/anjuran tertinggi; tidak dapat dibatalkan oleh Wuku atau Wewaran.',
+        kaidahSastra: 'Bersumber dari siklus musim tahunan (Sasih). Dalam hirarki Alahing Dewasa, Sasih memiliki kekuatan tertinggi dan mutlak sehingga tidak dapat dikalahkan oleh pengaruh Wuku, Penanggal, maupun Dauh.',
+        petunjukPraktis: 'Jika unsur ini memuat pantangan upacara pokok (seperti Pitra Yadnya atau Pernikahan), pelaksanaan sebaiknya ditunda hingga memasuki Sasih berikutnya yang mendukung.',
       };
     case '2':
       return {
         level: 'Tingkat 2',
         label: 'Alahing Penanggal',
-        badgeStyle: 'bg-amber-50 text-amber-800 border-amber-200',
-        borderStyle: 'border-amber-200',
-        textStyle: 'text-amber-700',
+        badgeStyle: 'bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-200/80 dark:border-sky-800/60',
+        borderStyle: 'border-sky-200 dark:border-sky-800',
+        textStyle: 'text-sky-700 dark:text-sky-300',
         keterangan: 'Ditentukan oleh posisi tithi/fase bulan; mengalahkan pengaruh Wuku dan Wara.',
+        kaidahSastra: 'Ditentukan oleh fase bulan (Suklapaksa menuju Purnama atau Kresnapaksa menuju Tilem). Kedudukan tithi bulan mengalahkan pengaruh siklus mingguan Wuku dan Wewaran, namun tetap tunduk pada larangan Sasih.',
+        petunjukPraktis: 'Selaraskan hari pelaksanaan dengan fase bulan yang sesuai (utamakan Suklapaksa untuk karya suci/pembangunan) dan perhatikan pantangan khusus pada fase Tilem/Pangelong.',
       };
     case '3':
       return {
         level: 'Tingkat 3',
         label: 'Alahing Dauh',
-        badgeStyle: 'bg-teal-50 text-teal-800 border-teal-200',
-        borderStyle: 'border-teal-200',
-        textStyle: 'text-teal-700',
+        badgeStyle: 'bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 border-teal-200/80 dark:border-teal-800/60',
+        borderStyle: 'border-teal-200 dark:border-teal-800',
+        textStyle: 'text-teal-700 dark:text-teal-300',
         keterangan: 'Dipengaruhi oleh waktu pelaksanaan (dauh) dalam sehari.',
+        kaidahSastra: 'Pengaruh kriteria ini terikat pada dimensi waktu (dauh/jam) pelaksanaan dalam 24 jam. Dalam lontar padewasan, pengaruh tingkat Dauh dapat dinetralkan atau diselaraskan dengan memilih jam pelaksanaan yang tepat.',
+        petunjukPraktis: 'Pantangan pada unsur ini tidak membatalkan hari secara mutlak. Rencana tetap dapat berjalan dengan selamat asalkan memilih jam pelaksanaan yang baik (Dauh Ayu / Dauh Amerta) dan menghindari jam yang dipantangkan (Dauh Kala).',
       };
     case '4':
     default:
       return {
         level: 'Tingkat 4',
         label: 'Alahing Wuku/Wara',
-        badgeStyle: 'bg-slate-100 text-slate-700 border-slate-200',
-        borderStyle: 'border-slate-200',
-        textStyle: 'text-slate-600',
+        badgeStyle: 'bg-violet-50 dark:bg-violet-950/40 text-violet-800 dark:text-violet-300 border-violet-200/80 dark:border-violet-800/60',
+        borderStyle: 'border-violet-200 dark:border-violet-800',
+        textStyle: 'text-violet-700 dark:text-violet-300',
         keterangan: 'Ditentukan oleh perjumpaan siklus mingguan (Pawukon dan Pasaran).',
+        kaidahSastra: 'Bersumber dari pertemuan siklus mingguan (Saptawara dan Pancawara) serta 30 Wuku. Tingkatan ini bersifat dinamis dan dapat diimbangi oleh pengaruh penanggalan yang lebih tinggi (Penanggal maupun Sasih).',
+        petunjukPraktis: 'Menjadi pedoman aktivitas umum sehari-hari. Bila ada pantangan di tingkat ini namun terdapat anjuran kuat dari Penanggal atau Sasih yang utama (Ayu), pengaruh wewaran dapat terselaraskan.',
       };
   }
 }

@@ -92,6 +92,10 @@ function CalendarContent() {
   // 1. SINKRONISASI TANGGAL AKTIF KE URL PARAMETER (?date=YYYY-MM-DD)
   // -------------------------------------------------------------------------
   const todayWITA = useMemo(() => getTodayWITA(), []);
+  const { year: todayYear, month: todayMonth } = useMemo(
+    () => parseISODate(todayWITA),
+    [todayWITA]
+  );
 
   // Parameter sudah divalidasi CalendarPage; URL tanpa tanggal memakai hari ini.
   const selectedDate = searchParams.get('date') || todayWITA;
@@ -114,6 +118,18 @@ function CalendarContent() {
     refetch,
   } = useKalenderTahun(activeYear, activeMonth);
 
+  const isSameYearAsToday = activeYear === todayYear;
+  const { kalenderData: todayYearCalendarData } = useKalenderTahun(todayYear, todayMonth, {
+    enabled: !isSameYearAsToday,
+  });
+  const todayCalendarDays = isSameYearAsToday ? kalenderData : todayYearCalendarData;
+
+  // Data hari di bulan hari ini (dunia nyata) untuk widget "Piodalan Terdekat"
+  const todayMonthDays = useMemo(() => {
+    const prefix = `${todayYear}-${String(todayMonth).padStart(2, '0')}-`;
+    return todayCalendarDays.filter(day => day.tanggal.startsWith(prefix));
+  }, [todayCalendarDays, todayYear, todayMonth]);
+
   // Data tanggal yang sedang dipilih
   const selectedData = daysMap.get(selectedDate);
 
@@ -128,12 +144,27 @@ function CalendarContent() {
   );
 
   // Ambil ringkasan piodalan bulan aktif secara instan & tangguh (Hybrid Resilient Engine)
-  const { data: monthlyPiodalan, isLoading: isPiodalanLoading, isError: isPiodalanError, error: piodalanError, refetch: refetchPiodalan } = useMonthlyPiodalan(
+  const { data: monthlyPiodalan, isLoading: isPiodalanLoading, isError: isPiodalanError } = useMonthlyPiodalan(
     activeYear,
     activeMonth,
     !isLoading && !isError && !currentMonthDays.length ? undefined : currentMonthDays,
     todayWITA,
     kalenderData
+  );
+
+  // Ambil ringkasan piodalan terdekat dari hari ini di dunia nyata (selalu konsisten terlepas dari navigasi/seleksi tanggal kalender)
+  const {
+    data: todayPiodalan,
+    isLoading: isTodayPiodalanLoading,
+    isError: isTodayPiodalanError,
+    error: todayPiodalanError,
+    refetch: refetchTodayPiodalan,
+  } = useMonthlyPiodalan(
+    todayYear,
+    todayMonth,
+    !isLoading && !isError && !todayMonthDays.length ? undefined : todayMonthDays,
+    todayWITA,
+    todayCalendarDays
   );
 
   // -------------------------------------------------------------------------
@@ -308,11 +339,11 @@ function CalendarContent() {
         monthlyHolidays={currentMonthHolidays}
         onSelectDate={handleSelectDate}
         onNavigateToFullHoliday={handleNavigateToFullHoliday}
-        monthlyPiodalans={monthlyPiodalan?.upcomingItems}
-        monthlyPiodalanTotal={monthlyPiodalan?.totalPuras}
-        piodalanError={isPiodalanError ? piodalanError : null}
-        isPiodalanLoading={isPiodalanLoading}
-        onRetryPiodalan={() => { void refetchPiodalan(); }}
+        monthlyPiodalans={todayPiodalan?.upcomingItems}
+        monthlyPiodalanTotal={todayPiodalan?.totalPuras}
+        piodalanError={isTodayPiodalanError ? todayPiodalanError : null}
+        isPiodalanLoading={isTodayPiodalanLoading}
+        onRetryPiodalan={() => { void refetchTodayPiodalan(); }}
         activeYear={activeYear}
         activeMonth={activeMonth}
       />

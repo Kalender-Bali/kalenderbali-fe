@@ -13,6 +13,7 @@ const api = await server.ssrLoadModule('/src/features/pengingat/api/pengingatApi
 const { apiClient } = await server.ssrLoadModule('/src/lib/axios.ts');
 const { useAuthStore, authQueryScope } = await server.ssrLoadModule('/src/stores/useAuthStore.ts');
 const { usePengingatMutations } = await server.ssrLoadModule('/src/features/pengingat/hooks/usePengingat.ts');
+const { getAlertLabel } = await server.ssrLoadModule('/src/features/pengingat/utils/pengingatUtils.ts');
 const adapter = apiClient.defaults.adapter;
 afterEach(() => { apiClient.defaults.adapter = adapter; useAuthStore.getState().logout(); });
 const sample = { id: 'local-draft', kind: 'piodalan', title: 'Merajan', nextDate: '2026-11-20', repeat: false, alertDays: [1, 0], alertTime: '18:00', note: '', source: { feature: 'piodalan-pribadi', condition: { basis: 'tanggal', date: '2026-11-20' }, result: { tanggal: 'forged-client-result' } } };
@@ -48,15 +49,26 @@ test('Hari Raya kriteria sendiri mengirim patokan tanpa hasil client atau reques
   assert.equal(payload.source.result, undefined);
 });
 
-test('penyimpanan memakai ID dan jadwal kanonik dari backend', async () => {
+test('penyimpanan mengirim jam pilihan dan memakai jadwal kanonik dari backend', async () => {
   login('42');
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } });
-  apiClient.defaults.adapter = async config => ({ status: 201, statusText: 'Created', headers: {}, config, data: { data: { ...sample, id: '9007199254740993', title: 'Nama kanonik' } } });
+  apiClient.defaults.adapter = async config => {
+    assert.equal(JSON.parse(config.data).alertTime, '18:00');
+    return { status: 201, statusText: 'Created', headers: {}, config, data: { data: { ...sample, id: '9007199254740993', title: 'Nama kanonik', alertTime: '18:30' } } };
+  };
   const { create } = mutations(client);
   const saved = await create.mutateAsync(sample);
   assert.equal(saved.id, '9007199254740993');
+  assert.equal(saved.alertTime, '18:30');
   assert.equal(client.getQueryData(['reminders', authQueryScope(useAuthStore.getState())])[0].title, 'Nama kanonik');
   client.clear();
+});
+
+test('label pengingat menampilkan hari dan jam WITA termasuk jadwal lama', () => {
+  assert.equal(getAlertLabel({ ...sample, alertDays: [0, 3, 1], alertTime: '18:35' }), 'H-3, H-1, Hari H · 18.35 WITA');
+  for (const alertTime of [undefined, '', '00:00']) {
+    assert.equal(getAlertLabel({ ...sample, alertTime }), 'H-1, Hari H · 00.00 WITA');
+  }
 });
 
 test('respons simpan dari sesi lama tidak masuk ke cache akun berikutnya', async () => {

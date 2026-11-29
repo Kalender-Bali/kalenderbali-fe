@@ -18,6 +18,10 @@
 import { useState, useMemo, useCallback } from 'react';
 import { useReadQuery } from '@/lib/useReadQuery';
 import { fetchDewasaAyuToday } from '@/features/ala-ayuning-dewasa/api/alaAyuningApi';
+import type {
+  DewasaActivityGuidance,
+  PawukonHarianInfo,
+} from '@/features/ala-ayuning-dewasa/types/alaAyuning.types';
 import { useKalenderTahun } from '@/features/kalender/hooks/useKalender';
 import { fetchPuraObservances } from '@/features/piodalan/api/piodalanApi';
 import {
@@ -218,6 +222,37 @@ export function useDashboardData() {
     )];
   }, [needsNextPiodalanYear, nextTodayYearCalendarDays, piodalanThisYear, purasList, todayWITA]);
 
+  const todayPawukon: PawukonHarianInfo | null = useMemo(() => {
+    const todayDay = todayYearCalendarDays.find((day) => day.tanggal === todayWITA);
+    if (!todayDay) return null;
+    const { day, month, year } = parseISODate(todayWITA);
+    const indoDay = getIndoDayName(todayWITA);
+    const saptawaraNama = todayDay.wewaran?.saptawara?.nama || '-';
+    const pancawaraNama = todayDay.wewaran?.pancawara?.nama || '-';
+    const wukuNama = todayDay.wewaran?.wuku?.nama || '-';
+    const sasihNama = todayDay.sasih?.nama_sasih || '-';
+    const totalUrip = todayDay.wewaran?.neptu ?? 0;
+
+    return {
+      tanggal: todayWITA,
+      hariMasehi: `${indoDay}, ${day} ${month} ${year}`,
+      hariBali: `${indoDay} · ${saptawaraNama}`,
+      sasih: sasihNama,
+      wuku: wukuNama,
+      pancawara: pancawaraNama,
+      saptawara: saptawaraNama,
+      urip: totalUrip,
+      pengalantaka: todayDay.pengalantaka?.pengalantaka,
+      penanggal1: todayDay.pengalantaka?.penanggal_1,
+      penanggal2: todayDay.pengalantaka?.penanggal_2,
+    };
+  }, [todayYearCalendarDays, todayWITA]);
+
+  const dewasaGuidance: DewasaActivityGuidance[] = useMemo(
+    () => dewasaToday.data?.activity_guidance ?? [],
+    [dewasaToday.data?.activity_guidance],
+  );
+
   return {
     // Data Hero Hari Ini
     heroData,
@@ -240,6 +275,8 @@ export function useDashboardData() {
     isDewasaLoading: dewasaToday.isLoading,
     dewasaError: dewasaToday.isError ? dewasaToday.error : null,
     refetchDewasa: dewasaToday.refetch,
+    todayPawukon,
+    dewasaGuidance,
     piodalan,
     piodalanList: piodalan,
     piodalanError: purasError,

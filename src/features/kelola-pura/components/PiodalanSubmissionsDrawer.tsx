@@ -7,8 +7,8 @@ import {
   Check,
   X,
 } from 'lucide-react';
-import type { PiodalanSubmission, AcaraSubmission } from '../types/kelolaPura.types';
-import { formatDateWITA } from '../utils/kelolaPuraUtils';
+import type { PiodalanSubmission, AcaraSubmission, PuraPiodalanRecord } from '../types/kelolaPura.types';
+import { formatDateWITA, formatTimeWITA } from '../utils/kelolaPuraUtils';
 
 /**
  * ==============================================================================
@@ -20,10 +20,9 @@ export interface PiodalanSubmissionsDrawerProps {
   onClose: () => void;
   piodalanSubmissions: PiodalanSubmission[];
   acaraSubmissions: AcaraSubmission[];
-  onApprovePiodalan: (sub: PiodalanSubmission) => Promise<void>;
-  onRejectPiodalan: (id: string) => void;
-  onApproveAcara: (sub: AcaraSubmission) => Promise<void>;
-  onRejectAcara: (id: string) => void;
+  piodalans: PuraPiodalanRecord[];
+  onDecide: (submission: PiodalanSubmission | AcaraSubmission, approve: boolean) => void;
+  isDeciding: boolean;
 }
 
 /**
@@ -42,17 +41,16 @@ export const PiodalanSubmissionsDrawer: React.FC<PiodalanSubmissionsDrawerProps>
   onClose,
   piodalanSubmissions,
   acaraSubmissions,
-  onApprovePiodalan,
-  onRejectPiodalan,
-  onApproveAcara,
-  onRejectAcara,
+  piodalans,
+  onDecide,
+  isDeciding,
 }) => {
   const [activeTab, setActiveTab] = useState<'piodalan' | 'acara'>('piodalan');
-  const [processingId, setProcessingId] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const pendingPiodalanCount = piodalanSubmissions.filter((s) => s.status === 'pending').length;
+  const datesByPiodalanId = new Map(piodalans.map(item => [item.id, item.ceremony_date || item.date || '']));
   const pendingAcaraCount = acaraSubmissions.filter((s) => s.status === 'pending').length;
 
   return (
@@ -151,18 +149,18 @@ export const PiodalanSubmissionsDrawer: React.FC<PiodalanSubmissionsDrawerProps>
                     <div className="flex items-center gap-2">
                       <CalendarDays className="w-3.5 h-3.5 text-[#0e9f90]" aria-hidden="true" />
                       <strong className="text-slate-900 font-bold">
-                        {formatDateWITA(sub.ceremony_date)}
+                        {formatDateWITA(sub.payload.ceremony_date)}
                       </strong>
-                      {sub.level_name && (
+                      {sub.label && (
                         <span className="text-[10px] px-1.5 py-0.2 bg-slate-100 text-slate-700 rounded-md">
-                          {sub.level_name}
+                          {sub.label}
                         </span>
                       )}
                     </div>
-                    <p className="text-slate-700 font-semibold">{sub.description}</p>
-                    {sub.reason && (
+                    <p className="text-slate-700 font-semibold">{sub.payload.description}</p>
+                    {sub.payload.reason && (
                       <p className="text-slate-500 italic bg-slate-50 p-2 rounded-lg border border-slate-100">
-                        &ldquo;{sub.reason}&rdquo;
+                        &ldquo;{sub.payload.reason}&rdquo;
                       </p>
                     )}
                     <p className="text-[11px] text-slate-400 pt-1">
@@ -174,8 +172,8 @@ export const PiodalanSubmissionsDrawer: React.FC<PiodalanSubmissionsDrawerProps>
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() => onRejectPiodalan(sub.id)}
-                        disabled={processingId === sub.id}
+                        onClick={() => onDecide(sub, false)}
+                        disabled={isDeciding}
                         className="min-h-[32px] px-3 py-1 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-all cursor-pointer disabled:opacity-50"
                       >
                         <X className="w-3.5 h-3.5 inline mr-1" />
@@ -183,19 +181,12 @@ export const PiodalanSubmissionsDrawer: React.FC<PiodalanSubmissionsDrawerProps>
                       </button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          setProcessingId(sub.id);
-                          try {
-                            await onApprovePiodalan(sub);
-                          } finally {
-                            setProcessingId(null);
-                          }
-                        }}
-                        disabled={processingId === sub.id}
+                        onClick={() => onDecide(sub, true)}
+                        disabled={isDeciding}
                         className="min-h-[32px] px-3 py-1 text-xs font-semibold rounded-lg bg-[#0e9f90] text-white hover:bg-[#0c8a7d] transition-all cursor-pointer shadow-2xs disabled:opacity-50"
                       >
                         <Check className="w-3.5 h-3.5 inline mr-1" />
-                        <span>{processingId === sub.id ? 'Menyimpan...' : 'Setujui & Tambah'}</span>
+                        <span>Setujui &amp; Tambah</span>
                       </button>
                     </div>
                   )}
@@ -241,26 +232,29 @@ export const PiodalanSubmissionsDrawer: React.FC<PiodalanSubmissionsDrawerProps>
                     <div className="flex items-center gap-2">
                       <Clock className="w-3.5 h-3.5 text-[#0e9f90]" aria-hidden="true" />
                       <strong className="text-slate-900 font-bold">
-                        {sub.name}
+                        {sub.payload.name}
                       </strong>
-                      {sub.level_name && (
+                      {sub.label && (
                         <span className="text-[10px] px-1.5 py-0.2 bg-slate-100 text-slate-700 rounded-md">
-                          {sub.level_name}
+                          {sub.label}
                         </span>
                       )}
                     </div>
                     <p className="text-slate-700 font-medium">
-                      Waktu: <strong>{formatDateWITA(sub.event_at)}</strong> (WITA)
+                      Waktu: <strong>{formatDateWITA(sub.payload.event_at)} · {formatTimeWITA(sub.payload.event_at)}</strong>
                     </p>
-                    {sub.pic_name && (
+                    <p className="text-slate-600">
+                      Jadwal piodalan: {formatDateWITA(datesByPiodalanId.get(sub.payload.piodalan_id) ?? '')}
+                    </p>
+                    {sub.payload.pic_name && (
                       <p className="text-slate-600 flex items-center gap-1.5">
                         <User className="w-3 h-3 text-slate-400" />
-                        <span>PIC: {sub.pic_name} {sub.pic_phone ? `(${sub.pic_phone})` : ''}</span>
+                        <span>PIC: {sub.payload.pic_name} {sub.payload.pic_phone ? `(${sub.payload.pic_phone})` : ''}</span>
                       </p>
                     )}
-                    {sub.reason && (
+                    {sub.payload.reason && (
                       <p className="text-slate-500 italic bg-slate-50 p-2 rounded-lg border border-slate-100">
-                        &ldquo;{sub.reason}&rdquo;
+                        &ldquo;{sub.payload.reason}&rdquo;
                       </p>
                     )}
                     <p className="text-[11px] text-slate-400 pt-1">
@@ -272,8 +266,8 @@ export const PiodalanSubmissionsDrawer: React.FC<PiodalanSubmissionsDrawerProps>
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() => onRejectAcara(sub.id)}
-                        disabled={processingId === sub.id}
+                        onClick={() => onDecide(sub, false)}
+                        disabled={isDeciding}
                         className="min-h-[32px] px-3 py-1 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-all cursor-pointer disabled:opacity-50"
                       >
                         <X className="w-3.5 h-3.5 inline mr-1" />
@@ -281,19 +275,12 @@ export const PiodalanSubmissionsDrawer: React.FC<PiodalanSubmissionsDrawerProps>
                       </button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          setProcessingId(sub.id);
-                          try {
-                            await onApproveAcara(sub);
-                          } finally {
-                            setProcessingId(null);
-                          }
-                        }}
-                        disabled={processingId === sub.id}
+                        onClick={() => onDecide(sub, true)}
+                        disabled={isDeciding}
                         className="min-h-[32px] px-3 py-1 text-xs font-semibold rounded-lg bg-[#0e9f90] text-white hover:bg-[#0c8a7d] transition-all cursor-pointer shadow-2xs disabled:opacity-50"
                       >
                         <Check className="w-3.5 h-3.5 inline mr-1" />
-                        <span>{processingId === sub.id ? 'Menyimpan...' : 'Setujui & Tambah'}</span>
+                        <span>Setujui &amp; Tambah</span>
                       </button>
                     </div>
                   )}

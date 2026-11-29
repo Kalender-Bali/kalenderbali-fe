@@ -1,7 +1,8 @@
 import React from 'react';
-import { ChevronRight, Info, CheckCircle2, AlertOctagon } from 'lucide-react';
+import { ChevronRight, Info, CheckCircle2, Minus, AlertOctagon } from 'lucide-react';
 import type { CariByNamaResponse } from '../types/alaAyuning.types';
 import { getAlahingDewasaMeta } from '../types/alaAyuning.types';
+import { getPadewasanPolarity } from '../utils/practicalSummary';
 import { getIndoMonthName, getIndoDayName, parseISODate } from '@/features/kalender/utils/calendarUtils';
 
 /**
@@ -41,9 +42,7 @@ export const AlaAyuningDateResultsCard: React.FC<AlaAyuningDateResultsCardProps>
   const monthName = !isAnnual ? getIndoMonthName(result.bulan) : '';
   const alahingMeta = getAlahingDewasaMeta(result.severity_code);
 
-  const isLarangan =
-    result.keterangan?.toLowerCase().includes('tidak baik') ||
-    result.keterangan?.toLowerCase().includes('hindari');
+  const polarity = getPadewasanPolarity(result.keterangan);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -73,6 +72,7 @@ export const AlaAyuningDateResultsCard: React.FC<AlaAyuningDateResultsCardProps>
               const { day, month } = parseISODate(dateStr);
               const itemMonthName = getIndoMonthName(month);
               const dayName = getIndoDayName(dateStr);
+              const isSunday = dayName === 'Minggu';
 
               return (
                 <div
@@ -93,10 +93,10 @@ export const AlaAyuningDateResultsCard: React.FC<AlaAyuningDateResultsCardProps>
 
                     <div>
                       <h4 className="text-xs sm:text-sm font-extrabold not-dark:text-[#0f172a] dark:text-slate-100 group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors tabular-nums">
-                        {dayName}, {day} {itemMonthName} {result.tahun}
+                        <span className={isSunday ? 'text-rose-600 dark:text-rose-400 font-semibold' : ''}>{dayName}</span>, {day} {itemMonthName} {result.tahun}
                       </h4>
                       <span className="text-[11px] not-dark:text-slate-400 dark:text-slate-300 font-medium">
-                        Klik untuk periksa hari lengkap
+                        Klik untuk melihat padewasan lain di hari ini
                       </span>
                     </div>
                   </div>
@@ -121,19 +121,14 @@ export const AlaAyuningDateResultsCard: React.FC<AlaAyuningDateResultsCardProps>
       {/* ===================================================================== */}
       {/* BLOK 2: KOLOM KANAN - INFORMASI SASTRA LONTAR (7 dari 12 Kolom Desktop)*/}
       {/* ===================================================================== */}
-      <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-7 shadow-xs space-y-5">
+      <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-7 shadow-xs space-y-5">
         {/* Header Kartu Informasi */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block">
-                INFORMASI ALA AYUNING DEWASA
-              </span>
-              <span className="text-[11px] font-bold text-slate-400">
-                · ID #{result.id}
-              </span>
-            </div>
-            <h3 className="text-xl sm:text-2xl font-extrabold text-[#0f172a] tracking-tight">
+            <span className="text-[11px] font-extrabold text-slate-400 dark:text-slate-400 uppercase tracking-widest block">
+              INFORMASI ALA AYUNING DEWASA
+            </span>
+            <h3 className="text-xl sm:text-2xl font-extrabold text-[#0f172a] dark:text-white tracking-tight">
               {result.nama}
             </h3>
           </div>
@@ -149,33 +144,58 @@ export const AlaAyuningDateResultsCard: React.FC<AlaAyuningDateResultsCardProps>
 
         {/* Uraian Makna Budaya & Sastra Lontar */}
         <div className="space-y-4">
-          <div className="p-4 sm:p-5 rounded-xl bg-[#f8fafc] border border-slate-200/70 space-y-2">
-            <div className="flex items-center gap-2">
-              {isLarangan ? (
-                <AlertOctagon className="w-4 h-4 text-rose-600" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              )}
-              <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+          <div className="p-4 sm:p-5 rounded-xl bg-[#f8fafc] dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 space-y-2">
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
+                  polarity === 'positive'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200/70 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-300'
+                    : polarity === 'mixed'
+                    ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-200/70 dark:border-amber-800/60 text-amber-600 dark:text-amber-400'
+                    : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200/70 dark:border-rose-800/60 text-rose-600 dark:text-rose-300'
+                }`}
+              >
+                {polarity === 'positive' ? (
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : polarity === 'mixed' ? (
+                  <Minus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                ) : (
+                  <AlertOctagon className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+              </div>
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                 Uraian Makna & Peruntukan
               </h4>
             </div>
 
-            <p className="text-sm text-slate-700 leading-relaxed font-normal">
+            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed font-normal">
               {result.keterangan || 'Tidak ada deskripsi khusus dalam master data.'}
             </p>
           </div>
 
-          {/* Penjelasan Hirarki Alahing Dewasa */}
-          <div className="p-3.5 rounded-xl bg-teal-50/50 border border-teal-200/60 flex items-start gap-3">
-            <Info className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
-            <div className="text-xs text-slate-600 space-y-0.5">
-              <strong className="text-teal-900 font-bold block">
-                {alahingMeta.level}: {alahingMeta.label}
-              </strong>
-              <p className="text-slate-500 leading-relaxed">
-                {alahingMeta.keterangan}
-              </p>
+          {/* Kotak Edukatif: Filosofi Hirarki Alahing Dewasa */}
+          <div className="p-4 sm:p-5 rounded-xl bg-teal-50/50 dark:bg-teal-950/40 border border-teal-200/60 dark:border-teal-800/60 flex items-start gap-3.5">
+            <Info className="w-5 h-5 text-teal-700 dark:text-teal-300 shrink-0 mt-0.5" />
+            <div className="text-xs text-slate-600 dark:text-slate-300 space-y-3 flex-1 min-w-0">
+              <div className="space-y-1.5">
+                <strong className="text-sm font-bold text-teal-900 dark:text-teal-200 block">
+                  Pedoman Pembatalan Hari ({alahingMeta.label})
+                </strong>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed font-normal">
+                  {alahingMeta.kaidahSastra || alahingMeta.keterangan}
+                </p>
+              </div>
+
+              {alahingMeta.petunjukPraktis && (
+                <div className="pt-2.5 border-t border-teal-200/60 dark:border-teal-800/60 space-y-1">
+                  <span className="font-bold text-teal-900 dark:text-teal-200 block">
+                    Petunjuk Praktis Pelaksanaan:
+                  </span>
+                  <p className="text-slate-600 dark:text-slate-300 leading-relaxed font-normal">
+                    {alahingMeta.petunjukPraktis}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>

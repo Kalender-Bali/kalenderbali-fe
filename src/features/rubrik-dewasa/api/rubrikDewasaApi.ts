@@ -2,6 +2,7 @@ import { apiClient } from '@/lib/axios';
 import type { RubrikDraft, RubrikDewasa } from '../types/rubrikDewasa.types';
 
 export const RUBRIK_PAGE_SIZE = 20;
+export const MY_RUBRIK_PAGE_SIZE = 5;
 const collection = '/rubrik-dewasa';
 const detail = (id: string | number) => `${collection}/${encodeURIComponent(id)}`;
 
@@ -13,7 +14,7 @@ function validateRubrik(item: RubrikDewasa): RubrikDewasa {
 
 export async function fetchRubrikList(search: string, page: number, signal: AbortSignal, mine = false) {
   const response = await apiClient.get<{ data: RubrikDewasa[]; total: number }>(mine ? `${collection}/my` : collection, {
-    params: { search, page, per_page: RUBRIK_PAGE_SIZE },
+    params: { search, page, per_page: mine ? MY_RUBRIK_PAGE_SIZE : RUBRIK_PAGE_SIZE },
     signal,
   });
   return { data: response.data.data.map(validateRubrik), total: response.data.total };
