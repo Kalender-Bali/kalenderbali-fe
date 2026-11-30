@@ -1,5 +1,5 @@
-import { useState, useMemo, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useState, useCallback } from 'react';
+import { usePrivateSearchParams } from '@/lib/usePrivateSearchParams';
 import { useReadQuery } from '@/lib/useReadQuery';
 import { searchGarisHidup } from '../api/garisHidupApi';
 import type {
@@ -10,15 +10,12 @@ import type {
 
 /**
  * ============================================================================
- * CUSTOM HOOK: useGarisHidup (Orkestrator State, Form Dinamis & URL Sync)
+ * CUSTOM HOOK: useGarisHidup (Orkestrator State & Form Dinamis)
  * ============================================================================
  * Hook orkestrator terpusat untuk fitur Garis Hidup (Pal Sri Sedana):
  *  1. Server State Management: Menggunakan TanStack Query dengan konfigurasi Lapis 3
  *     RAM Cache (staleTime 30 menit, gcTime 24 jam) sesuai panduan `fe_strategy.md`.
- *  2. URL-as-State Synchronization: Menyinkronkan status pencarian ke query parameter
- *     URL (?p1_nama=...&p1_tgl=...&p2_nama=...&p2_tgl=...) sehingga hasil perhitungan
- *     dapat langsung dibagikan (shareable), tahan refresh browser (F5), dan
- *     mendukung tombol navigasi Back/Forward.
+ *  2. Data peserta pencarian disimpan dalam memori halaman.
  *  3. Form Dinamis Multi-Peserta: Mengelola penambahan, pengurangan, dan pengeditan
  *     1 sampai 5 peserta secara reaktif di sisi klien.
  *  4. Tab Peserta Aktif: Mengontrol indeks peserta yang sedang aktif ditampilkan
@@ -28,6 +25,9 @@ import type {
 
 /** Regex format tanggal ISO YYYY-MM-DD standar sipil masehi */
 const DATE_ISO_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_PARTICIPANTS = 5;
+const PRIVATE_KEYS = ['tgl', 'nama', ...Array.from({ length: MAX_PARTICIPANTS }, (_, index) => index + 1)
+  .flatMap(number => [`p${number}_tgl`, `p${number}_nama`])];
 
 /**
  * Helper pembuat ID unik acak sederhana untuk kestabilan key rendering di React
@@ -36,83 +36,40 @@ function createClientId(prefix = 'peserta'): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
 }
 
+function readLegacyParticipants(params: URLSearchParams): GarisHidupRequest['peserta'] {
+  const singleDate = params.get('tgl');
+  if (singleDate && DATE_ISO_REGEX.test(singleDate)) {
+    return [{ nama: params.get('nama') ?? '', tanggal_lahir: singleDate }];
+  }
+
+  const participants: GarisHidupRequest['peserta'] = [];
+  for (let i = 1; i <= MAX_PARTICIPANTS; i++) {
+    const date = params.get(`p${i}_tgl`);
+    if (date && DATE_ISO_REGEX.test(date)) {
+      participants.push({ nama: params.get(`p${i}_nama`) ?? '', tanggal_lahir: date });
+    }
+  }
+  return participants;
+}
+
+function createFormEntries(participants: GarisHidupRequest['peserta']): GarisHidupParticipantInput[] {
+  const entries = participants.length ? participants : [{ nama: '', tanggal_lahir: '' }];
+  return entries.map((entry, index) => ({
+    id: createClientId(`p${index + 1}`),
+    nama: entry.nama ?? '',
+    tanggal_lahir: entry.tanggal_lahir,
+  }));
+}
+
 export function useGarisHidup() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [participants, setParticipants] = usePrivateSearchParams(PRIVATE_KEYS, readLegacyParticipants);
+  const isSearchActive = participants.length > 0;
 
-  // =========================================================================
-  // BLOK 1: RESOLUSI PARAMETER DARI URL (URL-AS-STATE PATTERN)
-  // =========================================================================
-  // Mengekstrak parameter p1 s/d p5 dari query string URL jika tersedia
-  const urlParticipants: Array<{ nama: string; tanggal_lahir: string }> = useMemo(() => {
-    const list: Array<{ nama: string; tanggal_lahir: string }> = [];
-
-    // Dukungan backward-compatibility jika URL memakai format tunggal ?tgl=...&nama=...
-    const singleTgl = searchParams.get('tgl');
-    const singleNama = searchParams.get('nama');
-    if (singleTgl && DATE_ISO_REGEX.test(singleTgl)) {
-      list.push({
-        nama: singleNama || '',
-        tanggal_lahir: singleTgl,
-      });
-      return list;
-    }
-
-    // Ekstraksi multi-peserta berbasis prefix p1 s/d p5
-    for (let i = 1; i <= 5; i++) {
-      const tgl = searchParams.get(`p${i}_tgl`);
-      const nama = searchParams.get(`p${i}_nama`);
-
-      if (tgl && DATE_ISO_REGEX.test(tgl)) {
-        list.push({
-          nama: nama || '',
-          tanggal_lahir: tgl,
-        });
-      }
-    }
-
-    return list;
-  }, [searchParams]);
-
-  // Validasi apakah parameter URL membentuk permintaan pencarian yang sah
-  const isSearchActive = urlParticipants.length > 0;
-
-  // =========================================================================
-  // BLOK 2: STATE FORMULIR MULTI-PESERTA (LOKAL)
-  // =========================================================================
-  // Menginisialisasi form input dari URL atau 1 peserta kosong default (placeholder dd/mm/yyyy)
-  const [formEntries, setFormEntries] = useState<GarisHidupParticipantInput[]>(() => {
-    if (urlParticipants.length > 0) {
-      return urlParticipants.map((p, idx) => ({
-        id: createClientId(`p${idx + 1}`),
-        nama: p.nama,
-        tanggal_lahir: p.tanggal_lahir,
-      }));
-    }
-    return [
-      {
-        id: createClientId('p1'),
-        nama: '',
-        tanggal_lahir: '',
-      },
-    ];
-  });
-
-  // Sinkronisasi state lokal saat URL query berubah (misal tombol Back/Forward browser)
-  // Mengikuti pola resmi React: menyesuaikan state saat prop/URL berubah tanpa cascading effect
-  const urlSearchString = searchParams.toString();
-  const [prevSearchString, setPrevSearchString] = useState<string>(urlSearchString);
-
-  if (urlSearchString !== prevSearchString) {
-    setPrevSearchString(urlSearchString);
-    if (urlParticipants.length > 0) {
-      setFormEntries(
-        urlParticipants.map((p, idx) => ({
-          id: createClientId(`p${idx + 1}`),
-          nama: p.nama,
-          tanggal_lahir: p.tanggal_lahir,
-        }))
-      );
-    }
+  const [formEntries, setFormEntries] = useState(() => createFormEntries(participants));
+  const [previousParticipants, setPreviousParticipants] = useState(participants);
+  if (participants !== previousParticipants) {
+    setPreviousParticipants(participants);
+    if (isSearchActive) setFormEntries(createFormEntries(participants));
   }
 
   // Pesan validasi error lokal sebelum request dikirim
@@ -124,32 +81,12 @@ export function useGarisHidup() {
   // Batasi indeks tab agar tidak melebihi jumlah peserta yang ada
   const safeActiveIndex = Math.min(
     activeParticipantIndex,
-    Math.max(0, (urlParticipants.length > 0 ? urlParticipants.length : formEntries.length) - 1)
+    Math.max(0, (isSearchActive ? participants.length : formEntries.length) - 1)
   );
 
   // =========================================================================
   // BLOK 3: EKSEKUSI QUERY DENGAN TANSTACK QUERY (LAPIS 3 RAM CACHE)
   // =========================================================================
-  // Payload JSON yang dikirimkan ke backend Go (POST /api/v1/search/garis-hidup)
-  const queryPayload: GarisHidupRequest = useMemo(
-    () => ({
-      peserta: urlParticipants.map((p) => ({
-        nama: p.nama,
-        tanggal_lahir: p.tanggal_lahir,
-      })),
-    }),
-    [urlParticipants]
-  );
-
-  // Kunci cache query unik yang merepresentasikan kombinasi seluruh peserta
-  const queryCacheKey = useMemo(
-    () => [
-      'garis-hidup',
-      ...urlParticipants.map((p) => `${p.nama}:${p.tanggal_lahir}`),
-    ],
-    [urlParticipants]
-  );
-
   const {
     data,
     isLoading,
@@ -158,11 +95,8 @@ export function useGarisHidup() {
     error,
     refetch,
   } = useReadQuery<GarisHidupProfileResult[], Error>({
-    queryKey: queryCacheKey,
-    queryFn: async () => {
-      return await searchGarisHidup(queryPayload);
-    },
-    // Query hanya dieksekusi jika terdapat parameter pencarian aktif dari URL
+    queryKey: ['garis-hidup', ...participants.map(p => `${p.nama}:${p.tanggal_lahir}`)],
+    queryFn: () => searchGarisHidup({ peserta: participants }),
     enabled: isSearchActive,
 
     // Konfigurasi Lapis 3 RAM Cache resmi fe_strategy.md:
@@ -181,7 +115,7 @@ export function useGarisHidup() {
    */
   const tambahPeserta = useCallback(() => {
     setFormEntries((prev) => {
-      if (prev.length >= 5) return prev;
+      if (prev.length >= MAX_PARTICIPANTS) return prev;
       return [
         ...prev,
         {
@@ -223,28 +157,21 @@ export function useGarisHidup() {
   );
 
   /**
-   * Mengembalikan form ke keadaan awal (1 peserta default) dan membersihkan URL.
+   * Mengembalikan form ke keadaan awal (1 peserta default).
    */
   const resetSearch = useCallback(() => {
-    setFormEntries([
-      {
-        id: createClientId('p1'),
-        nama: '',
-        tanggal_lahir: '',
-      },
-    ]);
+    setFormEntries(createFormEntries([]));
     setActiveParticipantIndex(0);
     setLocalFormError(null);
-    setSearchParams(new URLSearchParams(), { replace: true });
-  }, [setSearchParams]);
+    setParticipants([]);
+  }, [setParticipants]);
 
   // =========================================================================
   // BLOK 5: EKSEKUSI PENCARIAN (TRIGGER DARI TOMBOL HITUNG)
   // =========================================================================
 
   /**
-   * Memvalidasi form lokal dan menyinkronkan masukan ke query params URL
-   * untuk memicu TanStack Query secara reaktif.
+   * Memvalidasi form lokal sebelum menjalankan pencarian.
    */
   const executeSearch = useCallback(() => {
     setLocalFormError(null);
@@ -265,20 +192,15 @@ export function useGarisHidup() {
       }
     }
 
-    // 2. Susun objek URLSearchParams baru
-    const nextParams = new URLSearchParams();
-    formEntries.forEach((entry, idx) => {
-      const pNum = idx + 1;
-      nextParams.set(`p${pNum}_tgl`, entry.tanggal_lahir.trim());
-      if (entry.nama && entry.nama.trim()) {
-        nextParams.set(`p${pNum}_nama`, entry.nama.trim());
-      }
-    });
-
-    // 3. Update URL browser (memicu TanStack Query dan mengizinkan deep-linking)
-    setSearchParams(nextParams, { replace: false });
+    const entries = formEntries.map(({ id, nama, tanggal_lahir }) => ({
+      id, nama: nama.trim(), tanggal_lahir: tanggal_lahir.trim(),
+    }));
+    const submitted = entries.map(({ nama, tanggal_lahir }) => ({ nama, tanggal_lahir }));
+    setFormEntries(entries);
+    setPreviousParticipants(submitted);
+    setParticipants(submitted);
     setActiveParticipantIndex(0);
-  }, [formEntries, setSearchParams]);
+  }, [formEntries, setParticipants]);
 
   return {
     // Data & status respons server Go
@@ -291,7 +213,6 @@ export function useGarisHidup() {
 
     // Status pencarian aktif
     isSearchActive,
-    urlParticipants,
 
     // State dan fungsi manipulasi form
     formEntries,

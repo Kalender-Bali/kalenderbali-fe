@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { toApiError } from '@/lib/apiError';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { authQueryScope, useAuthStore } from '@/stores/useAuthStore';
 import { usePengingat, usePengingatMutations, usePengingatPolicy } from '../hooks/usePengingat';
 import { PengingatSkeleton } from '../components/PengingatSkeleton';
 import { BellRing, Check, RotateCcw, SearchX, X } from 'lucide-react';
@@ -39,7 +39,7 @@ export default function PengingatPage() {
   const closeDialog = useCallback(() => { setDialog(null); setParams(current => { const next = new URLSearchParams(current); next.delete('reminder'); return next; }, { replace: true }); }, [setParams]);
 
   useEffect(() => useAuthStore.subscribe((current, previous) => {
-    if (current.user?.id !== previous.user?.id || current.isAuthenticated !== previous.isAuthenticated) { setDialog(null); setBlockedKind(null); setNotice(''); setExpandedKinds([]); }
+    if (authQueryScope(current) !== authQueryScope(previous)) { setDialog(null); setBlockedKind(null); setNotice(''); setExpandedKinds([]); }
   }), []);
 
   useEffect(() => {

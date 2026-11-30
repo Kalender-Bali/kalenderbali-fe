@@ -33,7 +33,9 @@ export interface LoginResponse {
   access_token: string;
 
   /** Refresh Token JWT untuk memperbarui sesi di endpoint POST /refresh */
-  refresh_token: string;
+  refresh_token?: string;
+
+  web_session_id?: string;
 
   /** Durasi masa berlaku token dalam detik (900 detik / 15 menit) */
   expires_in: number;
@@ -131,7 +133,7 @@ export interface VerifyResetCodeRequest {
   /** Alamat email yang mereset password */
   email: string;
 
-  /** Kode 4-digit numerik yang dikirim ke email */
+  /** Kode pemulihan yang disalin dari email */
   code: string;
 }
 
@@ -192,6 +194,7 @@ export interface GoogleLoginResponse {
   /** Token sesi (tersedia jika status === 'authenticated') */
   access_token?: string;
   refresh_token?: string;
+  web_session_id?: string;
   expires_in?: number;
 
   /** Data profil dari Google (tersedia jika status === 'profile_required' atau 'link_required') */
@@ -200,6 +203,7 @@ export interface GoogleLoginResponse {
 
   /** Penanda apakah pengguna wajib memasukkan kata sandi saat menautkan akun */
   requires_new_password?: boolean;
+  requires_current_password?: boolean;
 }
 
 /**
@@ -228,6 +232,7 @@ export interface GoogleLinkRequest {
 
   /** Kata sandi baru jika akun sebelumnya belum memiliki password lokal */
   new_password?: string;
+  current_password?: string;
 }
 
 // ==============================================================================

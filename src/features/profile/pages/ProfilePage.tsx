@@ -4,8 +4,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AppDialog } from '@/components/ui/AppDialog';
 import { authService } from '@/features/auth/services/authService';
 import { premiumApi } from '@/features/premium/api/premiumApi';
+import { useAlertStore } from '@/stores/useAlertStore';
 import { useReadQuery } from '@/lib/useReadQuery';
-import { useAuthQueryScope, useAuthStore, type AuthUser } from '@/stores/useAuthStore';
+import { authQueryScope, syncAuthSession, useAuthQueryScope, useAuthStore, type AuthUser } from '@/stores/useAuthStore';
 import { ProfileContributor } from '../components/ProfileContributor';
 
 const card = 'min-w-0 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900';
@@ -17,11 +18,12 @@ const dateFormatter = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', time
 export default function ProfilePage() {
   const user = useAuthStore(state => state.user);
   const token = useAuthStore(state => state.token);
+  const sessionId = useAuthStore(state => state.sessionId);
   // Form dan pesan dari sesi lama tidak boleh muncul pada akun berikutnya.
-  return user && token ? <ProfileContent key={token} user={user} token={token} /> : null;
+  return user && token ? <ProfileContent key={sessionId ?? token} user={user} /> : null;
 }
 
-function ProfileContent({ user, token }: { user: AuthUser; token: string }) {
+function ProfileContent({ user }: { user: AuthUser }) {
   const navigate = useNavigate();
   const scope = useAuthQueryScope();
   const [dialog, setDialog] = useState<'edit' | 'logout' | null>(null);
@@ -30,17 +32,17 @@ function ProfileContent({ user, token }: { user: AuthUser; token: string }) {
   const [feedback, setFeedback] = useState('');
   const profile = useReadQuery({
     queryKey: ['profile', scope],
-    queryFn: () => authService.getProfile(token),
+    queryFn: ({ signal }) => authService.getProfile(undefined, signal),
     meta: { authScoped: true },
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
   const profileData = profile.data;
   useEffect(() => {
-    if (!profileData || useAuthStore.getState().token !== token) return;
+    if (!profileData || authQueryScope(syncAuthSession()) !== scope) return;
     const { name, phone, role, contribution_status, avatar } = profileData;
     useAuthStore.getState().updateUser({ name, phone, role, contributionStatus: contribution_status, avatar });
-  }, [profileData, token]);
+  }, [profileData, scope]);
 
   const membership = useReadQuery({
     queryKey: ['subscription', 'my-active-product', scope],
@@ -67,7 +69,7 @@ function ProfileContent({ user, token }: { user: AuthUser; token: string }) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || authQueryScope(syncAuthSession()) !== scope) return;
     const fields = new FormData(event.currentTarget);
     const name = String(fields.get('name') ?? '').trim();
     const phone = String(fields.get('phone') ?? '').trim();
@@ -80,24 +82,26 @@ function ProfileContent({ user, token }: { user: AuthUser; token: string }) {
     setBusy(true);
     try {
       await authService.updateProfile({ name, phone });
-      if (useAuthStore.getState().token !== token) return;
+      if (authQueryScope(syncAuthSession()) !== scope) return;
       // Server sudah menyimpan nilai ini, meski pembacaan ulang masih berjalan.
       useAuthStore.getState().updateUser({ name, phone });
       setFeedback('Profil berhasil diperbarui.');
       setDialog(null);
       void profile.refetch();
     } catch (error) {
-      if (useAuthStore.getState().token !== token) return;
+      if (authQueryScope(syncAuthSession()) !== scope) return;
       setFormError(error instanceof Error ? error.message : 'Gagal menyimpan profil.');
     } finally {
       setBusy(false);
     }
   }
 
-  async function logout() {
-    if (busy) return;
+  function logout() {
+    if (busy || authQueryScope(syncAuthSession()) !== scope) return;
     setBusy(true);
-    await authService.logout();
+    void authService.logout().then((revoked) => {
+      if (!revoked) useAlertStore.getState().showAlert('Sesi lokal berakhir. Server belum mengonfirmasi logout.');
+    });
     navigate('/', { replace: true });
   }
 

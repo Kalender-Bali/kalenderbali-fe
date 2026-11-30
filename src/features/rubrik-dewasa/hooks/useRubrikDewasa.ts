@@ -10,6 +10,7 @@ export function useRubrikList(search: string, page: number, mine = false) {
   return useReadQuery({
     queryKey: mine ? [...rubrikKey, 'my', scope, search, page] : [...rubrikKey, 'list', search, page],
     queryFn: ({ signal }) => fetchRubrikList(search, page, signal, mine),
+    meta: mine ? { authScoped: true } : undefined,
     gcTime: mine ? 0 : undefined,
   });
 }

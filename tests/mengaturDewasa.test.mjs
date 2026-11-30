@@ -257,9 +257,10 @@ test('401 dari token lama tidak mengeluarkan sesi baru, tetapi token aktif tetap
   const previousAdapter = apiClient.defaults.adapter;
   t.after(() => {
     apiClient.defaults.adapter = previousAdapter;
-    useAuthStore.setState({ user: null, token: null, refreshToken: null, isAuthenticated: false });
+    useAuthStore.getState().logout();
   });
-  useAuthStore.setState({ user: { id: 'test', name: 'Uji', role: 'member' }, token: 'token-lama', isAuthenticated: true });
+  const user = { id: 'test', name: 'Uji', email: 'uji@example.test', role: 'member' };
+  useAuthStore.getState().login(user, 'token-lama');
   let rejectRequest;
   let notifyStarted;
   const started = new Promise((resolve) => { notifyStarted = resolve; });
@@ -269,9 +270,9 @@ test('401 dari token lama tidak mengeluarkan sesi baru, tetapi token aktif tetap
   });
   const request = apiClient.get('/test-token');
   await started;
-  useAuthStore.setState({ token: 'token-baru' });
+  useAuthStore.getState().login(user, 'token-baru');
   rejectRequest();
-  await assert.rejects(request, (error) => error.status === 401);
+  await assert.rejects(request, { code: 'ERR_CANCELED' });
   assert.equal(useAuthStore.getState().token, 'token-baru');
   assert.equal(useAuthStore.getState().isAuthenticated, true);
 

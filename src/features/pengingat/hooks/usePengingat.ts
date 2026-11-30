@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useReadQuery } from '@/lib/useReadQuery';
-import { authQueryScope, useAuthStore } from '@/stores/useAuthStore';
+import { authQueryScope, syncAuthSession, useAuthStore } from '@/stores/useAuthStore';
 import { createPengingat, deletePengingat, fetchPengingat, fetchPengingatPolicy, fetchPengingatNotifications, markPengingatNotificationRead } from '../api/pengingatApi';
 import type { PengingatEntry } from '../types/pengingat.types';
 
@@ -27,12 +27,12 @@ export function usePengingatPolicy() {
 
 // A response from an old session must not populate the next account's screen.
 async function inCurrentReminderSession<T>(operation: () => Promise<T>, completed: (result: T, scope: string) => void): Promise<T> {
-  const before = useAuthStore.getState();
+  const before = syncAuthSession();
   if (!before.isAuthenticated || !before.user || !before.token) throw new Error('Masuk terlebih dahulu untuk mengelola pengingat.');
   const result = await operation();
-  const after = useAuthStore.getState();
-  if (!after.isAuthenticated || after.user?.id !== before.user.id || after.token !== before.token) throw new Error('Sesi berubah. Silakan buka kembali pengingat.');
-  completed(result, authQueryScope(after));
+  const scope = authQueryScope(before);
+  if (authQueryScope(syncAuthSession()) !== scope) throw new Error('Sesi berubah. Silakan buka kembali pengingat.');
+  completed(result, scope);
   return result;
 }
 

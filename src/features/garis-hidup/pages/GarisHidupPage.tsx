@@ -15,7 +15,7 @@ import { GarisHidupGuideModal } from '../components/GarisHidupGuideModal';
  *  1. Header & Hero Banner dengan tombol Panduan (GarisHidupHero).
  *  2. Formulir Masukan Multi-Peserta 1–5 Orang (GarisHidupFormSection).
  *  3. Modal Dialog Panduan Interaktif Berbasis 3 Tab (GarisHidupGuideModal).
- *  4. Dynamic Document Title: Memperbarui judul tab browser secara reaktif.
+ *  4. Judul tab memakai nama fitur.
  *  5. Penyajian 4 Skenario Tampilan Sesuai fe_strategy.md:
  *     - Belum ada input: Form + Kartu Edukasi Pengantar 3 Pilar Garis Hidup.
  *     - Sedang memuat: GarisHidupResultSectionSkeleton (CLS = 0).
@@ -49,17 +49,11 @@ export default function GarisHidupPage() {
   const formSectionRef = useRef<HTMLDivElement>(null);
 
   // =========================================================================
-  // BLOK 1: SINKRONISASI JUDUL TAB BROWSER (DYNAMIC DOCUMENT TITLE)
+  // BLOK 1: JUDUL TAB BROWSER
   // =========================================================================
   useEffect(() => {
-    if (data && data.length > 0) {
-      const activeRes = data[activeParticipantIndex] || data[0];
-      document.title = `Garis Hidup: ${activeRes.nama} (${activeRes.umur} Thn · Nilai ${activeRes.periode_saat_ini.nilai}) | Kalender Bali`;
-    } else {
-      document.title =
-        'Garis Hidup (Pal Sri Sedana) · Perjalanan Hidup Wariga | Kalender Bali';
-    }
-  }, [data, activeParticipantIndex]);
+    document.title = 'Garis Hidup (Pal Sri Sedana) · Perjalanan Hidup Wariga | Kalender Bali';
+  }, []);
 
   // =========================================================================
   // BLOK 2: HANDLER MODIFIKASI PENCARIAN (SCROLL KE FORM)

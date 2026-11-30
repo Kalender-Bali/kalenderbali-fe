@@ -16,6 +16,7 @@ const hooks = await server.ssrLoadModule('/src/features/komunitas/hooks/useKomun
 const { apiClient } = await server.ssrLoadModule('/src/lib/axios.ts');
 const { useAuthStore } = await server.ssrLoadModule('/src/stores/useAuthStore.ts');
 const kelola = await server.ssrLoadModule('/src/features/kelola-pura/api/kelolaPuraApi.ts');
+const { savePuraProfile } = await server.ssrLoadModule('/src/features/kelola-pura/api/puraProfileApi.ts');
 const piodalan = await server.ssrLoadModule('/src/features/piodalan/api/piodalanApi.ts');
 const { KomunitasCard } = await server.ssrLoadModule('/src/features/komunitas/components/KomunitasCard.tsx');
 const { KomunitasList } = await server.ssrLoadModule('/src/features/komunitas/components/KomunitasList.tsx');
@@ -89,8 +90,20 @@ test('payload form mengunci Suka Duka serta membuang status, odalan, dan pengelo
 });
 test('URL berbahaya, koordinat salah, dan ID tidak utuh tidak dapat dikirim', () => {
   for (const patch of [{ location_url: 'javascript:alert(1)' }, { latitude: 91 }, { longitude: NaN }, { country_id: -1 }, { country_id: 1.5 }]) assert.throws(() => api.communityPayload({ ...payload, ...patch }));
-  assert.equal(utils.safeHttpUrl('data:text/html,hello'), undefined);
   assert.equal(utils.positiveId(true), undefined); assert.equal(utils.positiveId('9007199254740993'), undefined);
+});
+test('Pura and Komunitas save the same canonical map URL', async () => {
+  const location_url = ' HTTP://MAPS.EXAMPLE.TEST/a b ';
+  const canonical = 'http://maps.example.test/a%20b';
+  assert.equal(api.communityPayload({ ...payload, location_url }).location_url, canonical);
+  assert.throws(() => api.communityPayload({ ...payload, location_url: 'https://profile@maps.example.test/a' }));
+  const calls = [];
+  const pura = { name: 'Pura Test', type: 'Kawitan', country_id: 1 };
+  respond({ data: pura }, config => calls.push(JSON.parse(config.data)));
+  await savePuraProfile({ ...pura, location_url });
+  await savePuraProfile({ ...pura, location_url: '' }, 20);
+  await assert.rejects(savePuraProfile({ ...pura, location_url: 'https://profile@maps.example.test/a' }));
+  assert.deepEqual(calls.map(body => body.location_url), [canonical, '']);
 });
 test('simpan baru memakai POST dan edit memakai PUT dengan payload whitelist', async () => {
   const calls = []; respond({ data: profile }, config => calls.push(config));

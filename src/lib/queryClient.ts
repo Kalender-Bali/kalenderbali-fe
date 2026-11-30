@@ -1,6 +1,6 @@
 import { READ_RETRY_DELAY, shouldRetryRead } from './readRetry';
 import { QueryClient } from '@tanstack/react-query';
-import { authQueryScope, useAuthStore } from '@/stores/useAuthStore';
+import { authQueryScope, syncAuthSession, useAuthStore } from '@/stores/useAuthStore';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -46,3 +46,15 @@ function schedulePremiumExpiry() {
 }
 
 schedulePremiumExpiry();
+
+function recheckPremiumExpiry() {
+  syncAuthSession();
+  schedulePremiumExpiry();
+}
+
+if (typeof window !== 'undefined') window.addEventListener?.('pageshow', recheckPremiumExpiry);
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') recheckPremiumExpiry();
+  });
+}

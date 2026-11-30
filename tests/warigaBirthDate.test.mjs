@@ -7,23 +7,35 @@ import { createServer } from 'vite';
 // Hook, modal, dan fungsi API asli; ganti batas router, query, serta portal DOM.
 const server = await createServer({
   configFile: false,
+  cacheDir: `/tmp/wariga-birth-test-${process.pid}`,
   resolve: { alias: { '@': `${process.cwd()}/src` } },
   ssr: { noExternal: ['@tanstack/react-query', 'react-router-dom', 'react-dom'] },
   plugins: [{
     name: 'birth-date-fixtures', enforce: 'pre',
+    transform(code, id) {
+      if (id.endsWith('/src/lib/usePrivateSearchParams.ts')) return code.replace("from 'react'", "from 'virtual:birth-effects'");
+    },
     resolveId(source) {
+      if (source === 'virtual:birth-effects') return '\0birth-effects';
       if (source === '@tanstack/react-query') return '\0birth-query';
       if (source === 'react-router-dom') return '\0birth-router';
       if (source === 'react-dom') return '\0birth-portal';
     },
     load(id) {
+      if (id === '\0birth-effects') return `
+        export { useCallback, useMemo, useRef, useState } from 'react';
+        export const useEffect = effect => globalThis.__birthEffects.push(effect);
+      `;
       if (id === '\0birth-query') return `export function useQuery(config) {
         globalThis.__birthQueries.push(config);
         const data = config.queryKey[0] === 'wariga-personal' ? globalThis.__birthResponse
           : config.queryKey[0] === 'kalender' ? globalThis.__birthDay : [];
         return { data, isLoading: false, isFetching: false, isError: false, refetch() {} };
       }`;
-      if (id === '\0birth-router') return 'export const useSearchParams = () => [new URLSearchParams(globalThis.__birthParams), () => {}];';
+      if (id === '\0birth-router') return `
+        export const useLocation = () => ({ search: globalThis.__birthParams, hash: '#kalender', key: 'test', state: { from: '/kalender' } });
+        export const useNavigate = () => (to, options) => globalThis.__birthNavigation.push({ to, options });
+      `;
       if (id === '\0birth-portal') return 'export const createPortal = node => node;';
     },
   }],
@@ -35,22 +47,57 @@ after(async () => {
   await server.close();
   if (oldDocument === undefined) delete globalThis.document;
   else globalThis.document = oldDocument;
-  for (const key of ['__birthParams', '__birthResponse', '__birthDay', '__birthQueries']) delete globalThis[key];
+  for (const key of ['__birthParams', '__birthResponse', '__birthDay', '__birthQueries', '__birthNavigation', '__birthEffects']) delete globalThis[key];
 });
 const { useWarigaPersonal } = await server.ssrLoadModule('/src/features/wariga-personal/hooks/useWarigaPersonal.ts');
 const { WarigaTanggalLahirModal } = await server.ssrLoadModule('/src/features/wariga-personal/components/WarigaTanggalLahirModal.tsx');
 const { DewasaTanggalLahirModal } = await server.ssrLoadModule('/src/features/wariga-personal/components/DewasaTanggalLahirModal.tsx');
 const { apiClient } = await server.ssrLoadModule('/src/lib/axios.ts');
 
-function renderHook(civil, beforeSix, identity) {
+function renderHook(civil, beforeSix, identity, search = `tgl_lahir=${civil}&sebelum_jam_6=${beforeSix}&bulan=11&tahun=2026`) {
   globalThis.__birthQueries = [];
-  globalThis.__birthParams = `tgl_lahir=${civil}&sebelum_jam_6=${beforeSix}&bulan=11&tahun=2026`;
+  globalThis.__birthNavigation = [];
+  globalThis.__birthEffects = [];
+  globalThis.__birthParams = search;
   globalThis.__birthResponse = identity ? { identitas_kelahiran: identity, hasil: [] } : undefined;
   let result;
   function Probe() { result = useWarigaPersonal(); return null; }
   renderToStaticMarkup(React.createElement(Probe));
   return result;
 }
+
+test('Wariga Personal keeps birth information out of month and submission navigation', () => {
+  const result = renderHook('2000-01-01', true);
+  result.handleNextMonth();
+  result.handleSubmitSearch('2001-02-03', true, 2, 2027);
+  assert.deepEqual(globalThis.__birthNavigation.map(({ to }) => Object.fromEntries(new URLSearchParams(to.search))), [
+    { bulan: '12', tahun: '2026' },
+    { bulan: '2', tahun: '2027' },
+  ]);
+});
+
+test('Wariga Personal imports legacy birth input and replaces only private query fields', () => {
+  const publicSearch = 'bulan=11&tag=satu&tag=dua&tahun=2026';
+  const search = `${publicSearch}&tgl_lahir=2000-01-01&sebelum_jam_6=true&tgl_lahir=2002-03-04`;
+  const result = renderHook('2000-01-01', true, undefined, search);
+  assert.equal(result.queryTglLahir, '2000-01-01');
+  assert.equal(result.querySebelumJam6, true);
+  globalThis.__birthEffects.forEach(effect => {
+    effect();
+    effect();
+  });
+  assert.deepEqual(globalThis.__birthNavigation, [{
+    to: { search: publicSearch, hash: '#kalender' },
+    options: { replace: true, state: { from: '/kalender' } },
+  }]);
+
+  const reloaded = renderHook('', false, undefined, publicSearch);
+  assert.equal(reloaded.queryTglLahir, '');
+  assert.equal(reloaded.queryBulan, 11);
+  assert.equal(reloaded.queryTahun, 2026);
+  globalThis.__birthEffects.forEach(effect => effect());
+  assert.deepEqual(globalThis.__birthNavigation, []);
+});
 
 for (const [civil, beforeSix, effective, saptawara, pancawara] of [
   ['2000-01-01', true, '1999-12-31', 'Sukra', 'Kliwon'],

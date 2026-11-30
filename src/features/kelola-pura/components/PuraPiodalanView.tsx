@@ -1,5 +1,6 @@
 import { DataSkeleton } from '@/components/ui/DataSkeleton';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
+import { telephoneHref } from '@/lib/safeNavigation';
 import React, { useState, useMemo } from 'react';
 import {
   Calendar,
@@ -173,8 +174,7 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
         count = Array.isArray(childList) ? childList.length : 0;
       }
       setPiodalanDeletion({ piodalan, acaraCount: count });
-    } catch (err) {
-      console.error('Gagal mengecek keterkaitan susunan acara piodalan:', err);
+    } catch {
       showAlert('Susunan acara belum berhasil diperiksa. Coba lagi sebelum menghapus piodalan.');
     } finally {
       setIsCheckingAcaras(false);
@@ -515,8 +515,9 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
             {/* Tampilan Garis Waktu (Timeline) Acara */}
             {!isAcaraError && !isPiodalanError && !isLoadingPiodalan && !isLoadingAcara && acaras.length > 0 && (
               <div className="space-y-4 relative before:absolute before:inset-0 before:left-3.5 before:w-0.5 before:bg-slate-200/80">
-                {acaras.map((acara, index) => (
-                  <div
+                {acaras.map((acara, index) => {
+                  const phoneHref = telephoneHref(acara.pic_phone);
+                  return <div
                     key={acara.id || index}
                     className="relative flex items-start gap-4 pl-8 group"
                   >
@@ -575,20 +576,20 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
                             </div>
                           )}
 
-                          {acara.pic_phone && (
+                          {phoneHref ? (
                             <a
-                              href={`tel:${acara.pic_phone}`}
+                              href={phoneHref}
                               className="flex items-center gap-1.5 text-teal-700 hover:text-teal-800 font-semibold"
                             >
                               <Phone className="w-3.5 h-3.5 text-teal-500" aria-hidden="true" />
                               <span>{acara.pic_phone}</span>
                             </a>
-                          )}
+                          ) : acara.pic_phone && <span>{acara.pic_phone}</span>}
                         </div>
                       )}
                     </div>
-                  </div>
-                ))}
+                  </div>;
+                })}
               </div>
             )}
 

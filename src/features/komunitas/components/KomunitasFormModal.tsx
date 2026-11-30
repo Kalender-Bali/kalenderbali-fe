@@ -3,7 +3,6 @@ import type { FormEvent } from 'react';
 import type { KomunitasDetail, KomunitasPayload } from '../types/komunitas.types';
 import { COMMUNITY_TYPE } from '../types/komunitas.types';
 import { useKomunitasGeo } from '../hooks/useKomunitas';
-import { safeHttpUrl } from '../utils/komunitasUtils';
 import { KomunitasModal } from './KomunitasModal';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { inputStyle, primaryButton, secondaryButton } from './komunitasStyles';
@@ -24,7 +23,7 @@ export function KomunitasFormModal({ profile, admin, busy, onClose, onSave }: {
   const geoLoading = countries.isLoading || (!!form.country && provinces.isLoading) || (!!form.province && cities.isLoading);
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError('');
-    if (!selectedCountry || !safeHttpUrl(form.map)) { setError('Pilih negara dan masukkan tautan peta HTTP/HTTPS yang valid.'); return; }
+    if (!selectedCountry) { setError('Pilih negara.'); return; }
     if (indonesia && (!form.province || !form.city)) { setError('Provinsi dan kota/kabupaten wajib untuk Indonesia.'); return; }
     // BE saat ini tidak menghapus koordinat lama melalui null; cegah sukses semu pada pengosongan.
     if ((profile?.latitude != null && !form.latitude.trim()) || (profile?.longitude != null && !form.longitude.trim())) { setError('Koordinat yang sudah tersimpan dapat diperbarui, tetapi belum dapat dikosongkan.'); return; }
@@ -46,7 +45,7 @@ export function KomunitasFormModal({ profile, admin, busy, onClose, onSave }: {
         <label><span className="mb-1 block text-xs font-bold text-slate-500">Provinsi {indonesia && '*'}</span><select required={indonesia} value={form.province} disabled={!form.country || provinces.isLoading || provinces.isError} onChange={event => setForm(previous => ({ ...previous, province: event.target.value, city: '' }))} className={inputStyle}><option value="">Pilih provinsi</option>{provinces.data?.map(province => <option key={province.id} value={province.id}>{province.name}</option>)}</select></label>
         <label><span className="mb-1 block text-xs font-bold text-slate-500">Kota / Kabupaten {indonesia && '*'}</span><select required={indonesia} value={form.city} disabled={!form.province || cities.isLoading || cities.isError} onChange={event => update('city', event.target.value)} className={inputStyle}><option value="">Pilih kota</option>{cities.data?.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}</select></label>
       </div>
-      <label className="block"><span className="mb-1 block text-xs font-bold text-slate-500">URL Google Maps *</span><input required type="url" value={form.map} onChange={event => update('map', event.target.value)} placeholder="https://maps.google.com/…" className={inputStyle} /></label>
+      <label className="block"><span className="mb-1 block text-xs font-bold text-slate-500">URL Peta *</span><input required type="url" value={form.map} onChange={event => update('map', event.target.value)} placeholder="https://maps.google.com/…" className={inputStyle} /></label>
       <div className="grid gap-3 sm:grid-cols-2">{(['latitude', 'longitude'] as const).map(key => <label key={key}><span className="mb-1 block text-xs font-bold capitalize text-slate-500">{key} (opsional)</span><input type="number" step="any" min={key === 'latitude' ? -90 : -180} max={key === 'latitude' ? 90 : 180} value={form[key]} onChange={event => update(key, event.target.value)} className={`${inputStyle} tabular-nums`} /></label>)}</div>
       {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
       <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={onClose} className={secondaryButton}>Batal</button><button type="submit" disabled={busy || geoError || geoLoading} className={primaryButton}>{busy ? 'Menyimpan…' : profile ? 'Simpan Perubahan' : 'Daftarkan Komunitas'}</button></div>

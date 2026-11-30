@@ -66,8 +66,8 @@ export async function fetchPuraObservances(): Promise<PuraObservanceItem[]> {
  * @param id Nomor pengenal unik pura
  * @returns Promise berisi PuraBackendItem atau null jika tidak ditemukan
  */
-export async function fetchPuraDetail(id: number | string): Promise<PuraBackendItem | null> {
-  const response = await apiClient.get(`/puras/${id}`);
+export async function fetchPuraDetail(id: number | string, signal?: AbortSignal): Promise<PuraBackendItem | null> {
+  const response = await apiClient.get(`/puras/${id}`, { signal });
   const profile = apiObject<PuraBackendItem>(response.data?.data);
   if (isCommunityType(profile.type || '')) throw new Error('Profil Suka Duka tersedia pada menu Komunitas.');
   return profile;
@@ -184,8 +184,8 @@ export async function fetchDayWariga(dateStr: string): Promise<KalenderHarian | 
  * @param puraId ID pura yang diperiksa
  * @returns Promise berisi array PuraPiodalanRecord
  */
-export async function fetchPuraPiodalans(puraId: number | string): Promise<PuraPiodalanRecord[]> {
-  const response = await apiClient.get(`/puras/${puraId}/piodalans`);
+export async function fetchPuraPiodalans(puraId: number | string, signal?: AbortSignal): Promise<PuraPiodalanRecord[]> {
+  const response = await apiClient.get(`/puras/${puraId}/piodalans`, { signal });
   const data = response.data?.data;
   return apiArray<PuraPiodalanRecord>(data);
 }
@@ -201,9 +201,10 @@ export async function fetchPuraPiodalans(puraId: number | string): Promise<PuraP
  * @returns Promise berisi array PiodalanAcaraItem
  */
 export async function fetchPiodalanAcaras(
-  piodalanId: number | string
+  piodalanId: number | string,
+  signal?: AbortSignal,
 ): Promise<PiodalanAcaraItem[]> {
-  const response = await apiClient.get(`/piodalans/${piodalanId}/acaras`);
+  const response = await apiClient.get(`/piodalans/${piodalanId}/acaras`, { signal });
   const data = response.data?.data;
   return apiArray<PiodalanAcaraItem>(data);
 }

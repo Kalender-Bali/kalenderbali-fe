@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { useSearchParams } from 'react-router-dom';
 import { useReadQuery, readQueryFeedback } from '@/lib/useReadQuery';
 import { shouldRetryRead, READ_RETRY_DELAY } from '@/lib/readRetry';
-import { authQueryScope, useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
+import { authQueryScope, syncAuthSession, useAuthQueryScope } from '@/stores/useAuthStore';
 import * as api from '../api/komunitasApi';
 import type { KomunitasFilters, KomunitasTab, KomunitasPayload, KomunitasFinancePayload, KomunitasFinanceUpdate } from '../types/komunitas.types';
 import { positiveId, todayWita } from '../utils/komunitasUtils';
@@ -80,13 +80,13 @@ export function useKomunitasFinance(id: number, year: string, category?: number,
 
 /** Respons mutation sesi lama tidak boleh mengubah cache atau memberi sukses di akun baru. */
 export async function inCommunitySession<T>(operation: () => Promise<T>, invalidate: () => Promise<void>): Promise<T> {
-  const before = useAuthStore.getState();
+  const before = syncAuthSession();
   if (!before.isAuthenticated || !before.token) throw new Error('Silakan login kembali.');
+  const scope = authQueryScope(before);
   const result = await operation();
-  const after = useAuthStore.getState();
-  if (before.token !== after.token || authQueryScope(before) !== authQueryScope(after)) throw new Error('Sesi berubah. Muat ulang untuk memeriksa hasil penyimpanan.');
+  if (scope !== authQueryScope(syncAuthSession())) throw new Error('Sesi berubah. Muat ulang untuk memeriksa hasil penyimpanan.');
   await invalidate();
-  if (authQueryScope(before) !== authQueryScope(useAuthStore.getState())) throw new Error('Sesi berubah. Muat ulang untuk memeriksa hasil penyimpanan.');
+  if (scope !== authQueryScope(syncAuthSession())) throw new Error('Sesi berubah. Muat ulang untuk memeriksa hasil penyimpanan.');
   return result;
 }
 export function useKomunitasMutations(id?: number) {

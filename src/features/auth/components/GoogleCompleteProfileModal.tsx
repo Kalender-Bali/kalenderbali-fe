@@ -1,7 +1,9 @@
 import { toApiError } from '@/lib/apiError';
 import { useState, useEffect } from 'react';
 import { UserCheck, X, AlertCircle, Loader2 } from 'lucide-react';
+import { isValidNewPassword, passwordRequirements } from '../passwordPolicy';
 import { authService } from '../services/authService';
+import type { LoginResponse } from '../types/auth.types';
 
 /**
  * ==============================================================================
@@ -9,9 +11,6 @@ import { authService } from '../services/authService';
  * ==============================================================================
  */
 interface GoogleCompleteProfileModalProps {
-  /** Status keterbukaan modal dialog */
-  isOpen: boolean;
-
   /** Fungsi callback untuk menutup modal */
   onClose: () => void;
 
@@ -25,7 +24,7 @@ interface GoogleCompleteProfileModalProps {
   initialName: string;
 
   /** Callback yang dipanggil saat pendaftaran Google berhasil diselesaikan */
-  onSuccess: () => void;
+  onSuccess: (response: LoginResponse) => Promise<void>;
 }
 
 /**
@@ -37,50 +36,34 @@ interface GoogleCompleteProfileModalProps {
  * Meminta pengguna melengkapi nomor telepon dan kata sandi lokal akun.
  */
 export default function GoogleCompleteProfileModal({
-  isOpen,
   onClose,
   idToken,
   email,
   initialName,
   onSuccess,
 }: GoogleCompleteProfileModalProps) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const [previousInputs1, setPreviousInputs1] = useState<readonly unknown[] | null>(null);
-  const currentInputs1 = [isOpen, initialName];
-  if (previousInputs1 === null || currentInputs1.some((value, index) => !Object.is(value, previousInputs1[index]))) {
-    setPreviousInputs1(currentInputs1);
-    if (isOpen) {
-      setName(initialName || '');
-      setPhone('');
-      setPassword('');
-      setErrorMessage(null);
-    }
-
-  }
-
   // Listener tombol Escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
+      if (e.key === 'Escape') {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+  }, [onClose]);
 
   // Handler submit registrasi akun Google ke backend
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!password || password.length < 6) {
-      setErrorMessage('Kata sandi minimal 6 karakter.');
+    if (!isValidNewPassword(password)) {
+      setErrorMessage(passwordRequirements);
       return;
     }
 
@@ -88,16 +71,16 @@ export default function GoogleCompleteProfileModal({
     setErrorMessage(null);
 
     try {
-      await authService.googleRegister({
+      const response = await authService.googleRegister({
         id_token: idToken,
         name: name.trim(),
         phone: phone.trim(),
         password,
       });
 
-      onSuccess();
+      await onSuccess(response);
     } catch (caught) {
-    const err = toApiError(caught);
+      const err = toApiError(caught);
       setErrorMessage(err.message || 'Gagal melengkapi profil. Silakan coba lagi.');
     } finally {
       setIsLoading(false);
@@ -190,17 +173,21 @@ export default function GoogleCompleteProfileModal({
 
           {/* Kata Sandi Akun */}
           <div className="space-y-1">
-            <label className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block">
+            <label htmlFor="google-new-password" className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block">
               BUAT KATA SANDI AKUN
             </label>
             <input
+              id="google-new-password"
               type="password"
               required
+              autoComplete="new-password"
+              aria-describedby="google-password-requirements"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimal 6 karakter"
+              placeholder="Masukkan kata sandi"
               className="w-full h-11 px-4 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all"
             />
+            <p id="google-password-requirements" className="text-xs text-slate-500">{passwordRequirements}</p>
             <p className="text-[10px] text-slate-400 mt-1">
               Kata sandi ini dapat Anda gunakan untuk login manual jika tidak menggunakan Google.
             </p>

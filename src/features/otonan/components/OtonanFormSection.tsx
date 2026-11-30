@@ -39,7 +39,7 @@ import {
  */
 
 interface OtonanFormSectionProps {
-  /** Parameter pencarian aktif dari URL (jika ada) */
+  /** Parameter pencarian aktif (jika ada) */
   activeParams: OtonanSearchParams | null;
 
   /** Callback saat pengguna menekan tombol "Hitung Otonan" */
@@ -125,7 +125,7 @@ export const OtonanFormSection: React.FC<OtonanFormSectionProps> = ({
     return isCombinationValid(saptawaraId, pancawaraId, wukuId, pawukonDays);
   }, [isWewaranComplete, saptawaraId, pancawaraId, wukuId, pawukonDays]);
 
-  // Sinkronisasi state lokal jika activeParams berubah dari URL
+  // Sinkronisasi state lokal jika pencarian aktif berubah.
   const [previousInputs1, setPreviousInputs1] = useState<readonly unknown[] | null>(null);
   const currentInputs1 = [activeParams];
   if (previousInputs1 === null || currentInputs1.some((value, index) => !Object.is(value, previousInputs1[index]))) {

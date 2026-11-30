@@ -30,7 +30,7 @@ export function PuraProfileForm({ onClose, onSaved, profile }: { onClose: () => 
     if (busy || geoUnavailable) return;
     const fields = new FormData(event.currentTarget);
     const text = (key: string) => String(fields.get(key) ?? '').trim();
-    const payload: PuraProfilePayload = { name: text('name'), type: text('type'), country_id: Number(country), province_id: Number(province) || undefined, city_id: Number(city) || undefined, address: text('address'), phone: text('phone'), location_url: text('location_url'), benchmark, wuku: text('wuku'), saptawara: text('saptawara'), pancawara: text('pancawara'), sasih: text('sasih'), purnama_tilem: text('purnama_tilem'), latitude: profile?.latitude, longitude: profile?.longitude };
+    const payload: PuraProfilePayload = { name: text('name'), type: text('type'), country_id: Number(country), province_id: Number(province) || undefined, city_id: Number(city) || undefined, address: text('address'), phone: text('phone'), location_url: String(fields.get('location_url') ?? ''), benchmark, wuku: text('wuku'), saptawara: text('saptawara'), pancawara: text('pancawara'), sasih: text('sasih'), purnama_tilem: text('purnama_tilem'), latitude: profile?.latitude, longitude: profile?.longitude };
     if (!payload.name || !payload.type || !payload.country_id) { setError('Lengkapi nama, jenis, dan negara.'); return; }
     setBusy(true); setError('');
     try { await savePuraProfile(payload, profile?.id); onSaved(); }

@@ -22,6 +22,29 @@ const { buildOtonanShareContent, hasOtonanBirthDetails } = await server.ssrLoadM
 const { formatCardText } = await server.ssrLoadModule('/src/features/share-card/utils/shareCardDraft.ts');
 const { default: OtonanPage } = await server.ssrLoadModule('/src/features/otonan/pages/OtonanPage.tsx');
 const { validateBirthDate } = await server.ssrLoadModule('/src/features/otonan/utils/otonanUtils.ts');
+const { searchOtonan } = await server.ssrLoadModule('/src/features/otonan/api/otonanApi.ts');
+const { apiClient } = await server.ssrLoadModule('/src/lib/axios.ts');
+const { CALENDAR_RULES_VERSION } = await server.ssrLoadModule('/src/lib/calendarCache.ts');
+
+test('pencarian Otonan mengirim tanggal lahir hanya dalam body JSON', async (t) => {
+  const requests = [];
+  const adapter = apiClient.defaults.adapter;
+  t.after(() => { apiClient.defaults.adapter = adapter; });
+  apiClient.defaults.adapter = async (config) => {
+    requests.push(config);
+    return { data: { data: { hasil: [] }, meta: {}, error: null }, status: 200, headers: {}, config };
+  };
+
+  const birth = { tipe_pencarian: 'tanggal_lahir', tanggal_lahir: '2000-02-29', sebelum_jam_6: false, tahun_target: 2026 };
+  const elements = { tipe_pencarian: 'elemen_kalender', saptawara_id: '478', pancawara_id: '431', wuku_id: '497', tahun_target: 2026 };
+  await searchOtonan({ ...birth, wuku_id: '497' });
+  await searchOtonan({ ...elements, tanggal_lahir: birth.tanggal_lahir, sebelum_jam_6: true });
+
+  assert.deepEqual(requests.map(({ method, url, params, data }) => ({ method, url, params, data: JSON.parse(data ?? 'null') })), [
+    { method: 'post', url: '/search/otonan', params: undefined, data: birth },
+    { method: 'get', url: '/search/otonan', params: { ...elements, rules_version: CALENDAR_RULES_VERSION }, data: null },
+  ]);
+});
 
 test('form Otonan awal menampilkan placeholder waktu lahir dan tahun', () => {
   const client = new QueryClient();
@@ -59,7 +82,21 @@ test('tautan Otonan memvalidasi tanggal mustahil dan tetap mendukung tanggal his
 
     const historical = { tipe_pencarian: 'tanggal_lahir', tanggal_lahir: '1900-01-01', sebelum_jam_6: false, tahun_target: 2026 };
     assert.doesNotMatch(renderPage(historical.tanggal_lahir), /birth-date-error/);
-    assert.ok(queryFor(historical));
+    assert.equal(queryFor(historical)?.gcTime, 0);
+  } finally {
+    client.clear();
+  }
+});
+
+test('tautan Otonan publik tetap dapat memulihkan pencarian wewaran manual', () => {
+  const client = new QueryClient();
+  try {
+    renderToStaticMarkup(React.createElement(QueryClientProvider, { client }, React.createElement(MemoryRouter, {
+      initialEntries: ['/otonan?type=elemen_kalender&target_year=2026&saptawara=1&pancawara=2&wuku=3'],
+    }, React.createElement(OtonanPage))));
+    assert.ok(client.getQueryCache().find({ queryKey: ['otonan', 'search', {
+      tipe_pencarian: 'elemen_kalender', saptawara_id: '1', pancawara_id: '2', wuku_id: '3', tahun_target: 2026,
+    }] }));
   } finally {
     client.clear();
   }

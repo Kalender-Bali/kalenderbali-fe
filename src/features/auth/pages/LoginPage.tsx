@@ -6,9 +6,13 @@ import GoogleAuthButton from '../components/GoogleAuthButton';
 import EmailVerificationModal from '../components/EmailVerificationModal';
 import ForgotPasswordModal from '../components/ForgotPasswordModal';
 import GoogleCompleteProfileModal from '../components/GoogleCompleteProfileModal';
+import GoogleLinkModal from '../components/GoogleLinkModal';
 import { authService } from '../services/authService';
+import type { GoogleLoginResponse, LoginResponse } from '../types/auth.types';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAlertStore } from '@/stores/useAlertStore';
+import { toApiError } from '@/lib/apiError';
+import { loginReturnPath } from '@/lib/safeNavigation';
 
 /**
  * ==============================================================================
@@ -28,9 +32,7 @@ export default function LoginPage() {
   const location = useLocation();
   const { isAuthenticated } = useAuthStore();
 
-  // Ambil state redirect jika pengguna sebelumnya dicegat oleh route guard
-  const origin = (location.state as { from?: { pathname?: string; search?: string; hash?: string } })?.from;
-  const from = origin?.pathname ? origin.pathname + (origin.search ?? '') + (origin.hash ?? '') : '/';
+  const from = loginReturnPath(location.state?.from);
 
   // State Formulir
   const [email, setEmail] = useState('');
@@ -43,12 +45,12 @@ export default function LoginPage() {
   // State Modal-Modal Interaktif
   const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
-  const [showGoogleProfileModal, setShowGoogleProfileModal] = useState(false);
   const [pendingGoogleData, setPendingGoogleData] = useState<{
     idToken: string;
     email: string;
     name: string;
   } | null>(null);
+  const [pendingGoogleLink, setPendingGoogleLink] = useState<{ idToken: string; email: string } | null>(null);
 
   // Jika sudah terotentikasi, otomatis alihkan ke halaman utama/asal
   if (isAuthenticated) {
@@ -71,13 +73,12 @@ export default function LoginPage() {
 
     try {
       // Panggil one-flow helper: login + ambil profil user sekaligus
-      const { user, token, refreshToken } = await authService.loginAndFetchProfile({
+      const { user, token, refreshToken, webSessionId } = await authService.loginAndFetchProfile({
         email: email.trim(),
         password,
       });
 
-      // Simpan sesi login ke Zustand store & localStorage
-      useAuthStore.getState().login(user, token, refreshToken);
+      await authService.acceptSession(user, token, refreshToken, webSessionId);
 
       // Tampilkan alert notifikasi sukses mengambang
       useAlertStore.getState().showAlert('Berhasil login!');
@@ -99,6 +100,15 @@ export default function LoginPage() {
     }
   };
 
+  async function completeGoogleLogin(response: GoogleLoginResponse | LoginResponse) {
+    const { access_token, refresh_token, web_session_id } = response;
+    if (!access_token) throw new Error('Sesi Google tidak tersedia. Silakan coba lagi.');
+    const user = await authService.loadSessionUser(access_token, web_session_id);
+    await authService.acceptSession(user, access_token, refresh_token, web_session_id);
+    useAlertStore.getState().showAlert('Berhasil login!');
+    navigate(from, { replace: true });
+  }
+
   // ============================================================================
   // HANDLER: AUTENTIKASI GOOGLE SIGN-IN
   // ============================================================================
@@ -112,11 +122,7 @@ export default function LoginPage() {
 
       // Skenario 1: Akun sudah terhubung / terverifikasi -> Langsung Login
       if (res.status === 'authenticated' && res.access_token) {
-        const profile = await authService.getProfile(res.access_token);
-        const user = await authService.buildAuthUser(profile, res.access_token);
-        useAuthStore.getState().login(user, res.access_token, res.refresh_token);
-        useAlertStore.getState().showAlert('Berhasil login!');
-        navigate(from, { replace: true });
+        await completeGoogleLogin(res);
         return;
       }
 
@@ -127,24 +133,21 @@ export default function LoginPage() {
           email: res.email || '',
           name: res.name || '',
         });
-        setShowGoogleProfileModal(true);
         return;
       }
 
-      // Skenario 3: Email sudah terdaftar lokal -> Tautkan otomatis ke Google
       if (res.status === 'link_required') {
-        const linkRes = await authService.googleLink({ id_token: idToken });
-        if (linkRes.access_token) {
-          const profile = await authService.getProfile(linkRes.access_token);
-          const user = await authService.buildAuthUser(profile, linkRes.access_token);
-          useAuthStore.getState().login(user, linkRes.access_token, linkRes.refresh_token);
-          useAlertStore.getState().showAlert('Berhasil login!');
-          navigate(from, { replace: true });
+        if (res.requires_current_password) {
+          setPendingGoogleLink({ idToken, email: res.email || '' });
+        } else {
+          await completeGoogleLogin(await authService.googleLink({ id_token: idToken }));
         }
       }
-    } catch (err: unknown) {
-      const authErr = err as { message?: string };
-      setErrorMessage(authErr.message || 'Gagal masuk dengan akun Google.');
+    } catch (caught) {
+      const err = toApiError(caught);
+      setErrorMessage(err.code === 'GOOGLE_EMAIL_VERIFICATION_REQUIRED'
+        ? 'Daftar atau masuk dengan email dan kata sandi, lalu verifikasi email Anda untuk menggunakan Google.'
+        : err.message || 'Gagal masuk dengan akun Google.');
     } finally {
       setIsLoading(false);
     }
@@ -307,17 +310,18 @@ export default function LoginPage() {
       {/* 3. Modal Lengkapi Profil Google (Jika akun Google baru) */}
       {pendingGoogleData && (
         <GoogleCompleteProfileModal
-          isOpen={showGoogleProfileModal}
-          onClose={() => setShowGoogleProfileModal(false)}
+          onClose={() => setPendingGoogleData(null)}
           idToken={pendingGoogleData.idToken}
           email={pendingGoogleData.email}
           initialName={pendingGoogleData.name}
-          onSuccess={() => {
-            setShowGoogleProfileModal(false);
-            // Selesai mendaftar Google -> munculkan alert & arahkan ke halaman tujuan
-            useAlertStore.getState().showAlert('Berhasil login!');
-            navigate(from, { replace: true });
-          }}
+          onSuccess={completeGoogleLogin}
+        />
+      )}
+      {pendingGoogleLink && (
+        <GoogleLinkModal
+          {...pendingGoogleLink}
+          onClose={() => setPendingGoogleLink(null)}
+          onSuccess={completeGoogleLogin}
         />
       )}
     </>

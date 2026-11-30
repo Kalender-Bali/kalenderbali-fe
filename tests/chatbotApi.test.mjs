@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
+import axios from 'axios';
 import { createServer } from 'vite';
 const server = await createServer({ configFile: false, resolve: { alias: { '@': `${process.cwd()}/src` } }, server: { middlewareMode: true, ws: false }, appType: 'custom' });
 const { chatApi, sendChat } = await server.ssrLoadModule('/src/features/chatbot/api/chatApi.ts');
 const { apiClient } = await server.ssrLoadModule('/src/lib/axios.ts');
 const { useAuthStore } = await server.ssrLoadModule('/src/stores/useAuthStore.ts');
 const original = globalThis.fetch;
-afterEach(() => { globalThis.fetch = original; useAuthStore.getState().logout(); });
+const originalAxiosAdapter = axios.defaults.adapter;
+afterEach(() => { globalThis.fetch = original; axios.defaults.adapter = originalAxiosAdapter; useAuthStore.getState().logout(); });
 after(() => server.close());
 test('sendChat sends the current token and operation once', async () => {
   useAuthStore.getState().login({ id:'1', name:'A', email:'a@b.c', role:'admin' }, 'access');
@@ -18,6 +20,67 @@ test('sendChat surfaces premium and quota errors', async () => {
   useAuthStore.getState().login({ id:'1', name:'A', email:'a@b.c', role:'user' }, 'access');
   globalThis.fetch = async () => new Response(JSON.stringify({ code:'PREMIUM_REQUIRED', error:'Premium diperlukan' }), { status:403, headers:{'Content-Type':'application/json'} });
   await assert.rejects(sendChat(1, 'operation-1', 'Halo', new AbortController().signal, () => {}), error => error.code === 'PREMIUM_REQUIRED' && error.message === 'Premium diperlukan');
+});
+
+test('SSE refreshes a rejected access token once and keeps the operation ID', async () => {
+  useAuthStore.getState().login({ id: '1', name: 'A', email: 'a@example.test', role: 'admin' }, 'access', 'refresh');
+  let rotations = 0;
+  axios.defaults.adapter = async (config) => {
+    rotations++;
+    assert.deepEqual(JSON.parse(config.data), { refresh_token: 'refresh' });
+    return { data: { access_token: 'rotated', refresh_token: 'replacement' }, status: 200, statusText: 'OK', headers: {}, config };
+  };
+  const calls = [];
+  globalThis.fetch = async (_url, options) => {
+    calls.push([options.headers.Authorization, JSON.parse(options.body).operation_id]);
+    if (calls.length === 1) return new Response(null, { status: 401 });
+    return new Response('event: answer\ndata: {"answer":"Halo"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
+  };
+  const result = await sendChat(4, 'operation-1', 'Halo', new AbortController().signal, () => {});
+  assert.equal(result.answer, 'Halo');
+  assert.deepEqual(calls, [['Bearer access', 'operation-1'], ['Bearer rotated', 'operation-1']]);
+  assert.equal(rotations, 1);
+});
+
+test('an entitlement change aborts the open SSE request in the same account', async () => {
+  useAuthStore.getState().login({ id: '1', name: 'A', email: 'a@example.test', role: 'admin' }, 'access');
+  const connected = Promise.withResolvers();
+  globalThis.fetch = async (_url, { signal }) => {
+    connected.resolve(signal);
+    await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
+    throw signal.reason;
+  };
+  const result = assert.rejects(sendChat(4, 'operation-1', 'Halo', new AbortController().signal, () => {}), { name: 'AbortError' });
+  const signal = await connected.promise;
+  useAuthStore.getState().updateUser({ role: 'user' });
+  assert.equal(signal.aborted, true);
+  await result;
+});
+
+test('canceling chat does not wait for a shared token refresh to finish', async () => {
+  useAuthStore.getState().login({ id: '1', name: 'A', email: 'a@example.test', role: 'admin' }, 'access', 'refresh');
+  const refreshStarted = Promise.withResolvers();
+  const completeRefresh = Promise.withResolvers();
+  axios.defaults.adapter = async (config) => {
+    refreshStarted.resolve();
+    await completeRefresh.promise;
+    return { data: { access_token: 'rotated' }, status: 200, statusText: 'OK', headers: {}, config };
+  };
+  globalThis.fetch = async () => new Response(null, { status: 401 });
+  const abort = new AbortController();
+  const result = sendChat(4, 'operation-1', 'Halo', abort.signal, () => {});
+  await refreshStarted.promise;
+  abort.abort();
+  let timer;
+  try {
+    await assert.rejects(Promise.race([result, new Promise((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('Chat masih menunggu refresh.')), 100);
+    })]), { name: 'AbortError' });
+  } finally {
+    clearTimeout(timer);
+    completeRefresh.resolve();
+    await result.catch(() => {});
+  }
 });
 test('network failure is explained in Indonesian', async () => {
   useAuthStore.getState().login({ id:'1', name:'A', email:'a@b.c', role:'user' }, 'access');

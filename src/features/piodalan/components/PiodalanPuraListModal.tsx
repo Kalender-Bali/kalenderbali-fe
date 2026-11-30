@@ -23,6 +23,7 @@ import type {
 } from '../types/piodalan.types';
 import { usePuraCeremonies } from '../hooks/usePiodalan';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
+import { safeHttpUrl } from '@/lib/safeNavigation';
 import { getPuraTypeBadgeStyle, getTodayWITA } from '../utils/piodalanUtils';
 
 /**
@@ -153,6 +154,7 @@ export const PiodalanPuraListModal: React.FC<PiodalanPuraListModalProps> = ({
   );
 
   if (!isOpen || !dayGroup) return null;
+  const mapHref = safeHttpUrl(selectedPura?.location_url);
 
   return createPortal(
     <div
@@ -383,10 +385,10 @@ export const PiodalanPuraListModal: React.FC<PiodalanPuraListModalProps> = ({
                     )}
                   </div>
 
-                  {/* Tombol Tautan Google Maps */}
-                  {selectedPura.location_url && (
+                  {/* Tautan Lokasi Peta */}
+                  {mapHref ? (
                     <a
-                      href={selectedPura.location_url}
+                      href={mapHref}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200/90 hover:border-teal-500/40 text-xs sm:text-sm font-bold text-slate-700 hover:text-teal-700 transition-all shadow-xs shrink-0"
@@ -394,6 +396,8 @@ export const PiodalanPuraListModal: React.FC<PiodalanPuraListModalProps> = ({
                       <span>Buka di Peta</span>
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
+                  ) : selectedPura.location_url && (
+                    <span className="text-xs text-slate-500">Tautan peta tidak tersedia</span>
                   )}
                 </div>
 

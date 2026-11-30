@@ -1,6 +1,6 @@
 import { toApiError } from '@/lib/apiError';
 import { useReadQuery } from '@/lib/useReadQuery';
-import { authQueryScope, useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
+import { authQueryScope, syncAuthSession, useAuthQueryScope } from '@/stores/useAuthStore';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { AppDialog } from '@/components/ui/AppDialog';
@@ -87,12 +87,11 @@ export default function AdminUserPage() {
   const confirmToggleRole = async () => {
     if (!roleDialog) return;
     const { member, targetRole } = roleDialog;
-    const { token } = useAuthStore.getState();
     const isCurrentSession = () => {
-      const session = useAuthStore.getState();
-      return session.token === token && authQueryScope(session) === scope;
+      const session = syncAuthSession();
+      return Boolean(session.token) && authQueryScope(session) === scope;
     };
-    if (!token || !isCurrentSession()) return;
+    if (!isCurrentSession()) return;
 
     setUpdatingIds((ids) => new Set(ids).add(member.id));
     setRoleError('');

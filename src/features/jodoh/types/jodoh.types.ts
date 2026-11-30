@@ -143,7 +143,7 @@ export interface JodohAPIEnvelope {
 }
 
 // ----------------------------------------------------------------------------
-// BLOK 6: TIPE STATE LOKAL FORM & SINKRONISASI URL (URL-AS-STATE)
+// BLOK 6: TIPE STATE LOKAL FORM
 // ----------------------------------------------------------------------------
 
 /**
@@ -154,16 +154,5 @@ export interface JodohFormData {
   tanggalLahirDiri: string;
   namaPasangan: string;
   tanggalLahirPasangan: string;
-}
-
-/**
- * Parameter query URL yang disinkronisasikan ke peramban:
- * `?nama_diri=Made&tgl_diri=1998-05-12&nama_pasangan=Ayu&tgl_pasangan=1999-08-20`
- */
-export interface JodohSearchParams {
-  nama_diri?: string;
-  tgl_diri: string;
-  nama_pasangan?: string;
-  tgl_pasangan: string;
 }
 

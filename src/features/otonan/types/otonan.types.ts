@@ -21,7 +21,7 @@ export type OtonanSearchType = 'tanggal_lahir' | 'elemen_kalender';
 
 /**
  * OtonanSearchParams merangkum parameter yang dikirim ke endpoint:
- * GET /api/v1/search/otonan
+ * /api/v1/search/otonan
  */
 export interface OtonanSearchParams {
   /** Jalur pencarian yang dipilih oleh pengguna */

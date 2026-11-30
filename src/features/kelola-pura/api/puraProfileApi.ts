@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/axios';
+import { safeHttpUrl } from '@/lib/safeNavigation';
 
 export interface PuraProfilePayload {
   name: string;
@@ -21,7 +22,10 @@ export interface PuraProfilePayload {
 
 // Form Pura memakai endpoint profil yang sama untuk pendaftaran dan perbaikan.
 export async function savePuraProfile(payload: PuraProfilePayload, id?: number) {
-  const response = id ? await apiClient.put(`/puras/${id}`, payload) : await apiClient.post('/puras', payload);
+  const locationUrl = payload.location_url && safeHttpUrl(payload.location_url);
+  if (payload.location_url && !locationUrl) throw new Error('Masukkan tautan peta HTTP/HTTPS yang valid.');
+  const body = { ...payload, location_url: locationUrl };
+  const response = id ? await apiClient.put(`/puras/${id}`, body) : await apiClient.post('/puras', body);
   return response.data.data;
 }
 

@@ -1,5 +1,5 @@
-import { apiClient } from '@/lib/axios';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { apiClient, endRejectedSession, refreshSessionAccess } from '@/lib/axios';
+import { authQueryScope, syncAuthSession, useAuthStore } from '@/stores/useAuthStore';
 import { ChatError, readChatStream } from './stream';
 import type { ChatStatus } from './stream';
 
@@ -29,29 +29,69 @@ export const chatApi = {
 
 // Fetch diperlukan karena Axios browser tidak menyediakan stream POST yang dapat dibaca bertahap.
 export async function sendChat(id: number, operationId: string, message: string, signal: AbortSignal, onStatus: (status: ChatStatus) => void, devUnlimited = false) {
-  const token = useAuthStore.getState().token;
-  if (!token) throw new ChatError('Silakan masuk terlebih dahulu.', 'AUTH_REQUIRED', 401);
+  const session = syncAuthSession();
+  const { sessionId, token } = session;
+  if (!sessionId || !token) throw new ChatError('Silakan masuk terlebih dahulu.', 'AUTH_REQUIRED', 401);
+  const scope = authQueryScope(session);
   const controller = new AbortController();
-  const cancel = () => controller.abort();
-  if (signal.aborted) controller.abort(); else signal.addEventListener('abort', cancel, { once: true });
-  const timer = devUnlimited ? undefined : setTimeout(() => controller.abort(), 55000);
+  const cancel = () => controller.abort(signal.reason);
+  if (signal.aborted) cancel(); else signal.addEventListener('abort', cancel, { once: true });
+  const checkScope = (current: typeof session) => {
+    if (authQueryScope(current) !== scope) controller.abort(new DOMException('Sesi atau hak akses berubah.', 'AbortError'));
+  };
+  const unsubscribe = useAuthStore.subscribe(checkScope);
+  const assertCurrent = () => {
+    checkScope(syncAuthSession());
+    controller.signal.throwIfAborted();
+  };
+  const timer = devUnlimited ? undefined : setTimeout(() => controller.abort(new DOMException('Waktu tunggu habis.', 'TimeoutError')), 55000);
   try {
     const base = (apiClient.defaults.baseURL || '/api/v1').replace(/\/$/, '');
-    const response = await fetch(`${base}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', Authorization: `Bearer ${token}` }, body: JSON.stringify({ room_id: roomId(id), operation_id: operationId, message }), signal: controller.signal, cache: 'no-store' });
+    const body = JSON.stringify({ room_id: roomId(id), operation_id: operationId, message });
+    const request = (accessToken: string) => {
+      assertCurrent();
+      return fetch(`${base}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', Authorization: `Bearer ${accessToken}` }, body, signal: controller.signal, cache: 'no-store' });
+    };
+    let response = await request(token);
+    assertCurrent();
+    if (response.status === 401) {
+      // Go checks authentication before reserving the turn. Reuse the operation ID for the single retry.
+      let rejectOnAbort: () => void = () => {};
+      const cancelled = new Promise<never>((_resolve, reject) => {
+        rejectOnAbort = () => reject(controller.signal.reason);
+        controller.signal.addEventListener('abort', rejectOnAbort, { once: true });
+      });
+      const refreshed = await Promise.race([refreshSessionAccess(sessionId, token), cancelled])
+        .finally(() => controller.signal.removeEventListener('abort', rejectOnAbort));
+      assertCurrent();
+      if (refreshed) {
+        void response.body?.cancel().catch(() => {});
+        response = await request(refreshed);
+        assertCurrent();
+        if (response.status === 401) endRejectedSession(sessionId, refreshed);
+      }
+    }
     if (!response.ok) {
-      let body: { code?: string; error?: string } = {};
-      try { body = await response.json(); } catch { /* Gunakan pesan umum saat server tidak mengirim JSON. */ }
-      if (response.status === 401 && useAuthStore.getState().token === token) useAuthStore.getState().logout();
-      throw new ChatError(typeof body.error === 'string' ? body.error : 'Sistem sedang mengalami masalah. Silakan coba lagi.', body.code, response.status);
+      let errorBody: { code?: string; error?: string } = {};
+      try { errorBody = await response.json() ?? {}; } catch { /* Gunakan pesan umum saat server tidak mengirim JSON. */ }
+      assertCurrent();
+      throw new ChatError(typeof errorBody.error === 'string' ? errorBody.error : 'Sistem sedang mengalami masalah. Silakan coba lagi.', errorBody.code, response.status);
     }
     if (!response.body || !response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream')) throw new ChatError('Respons chatbot tidak valid.');
-    return await readChatStream(response.body, onStatus);
+    const result = await readChatStream(response.body, (status) => {
+      assertCurrent();
+      onStatus(status);
+    });
+    assertCurrent();
+    return result;
   } catch (error) {
-    if (error instanceof ChatError || signal.aborted) throw error;
-    if (controller.signal.aborted) throw new ChatError('Waktu tunggu habis. Periksa histori sebelum mencoba lagi.');
+    if (controller.signal.reason?.name === 'TimeoutError') throw new ChatError('Waktu tunggu habis. Periksa histori sebelum mencoba lagi.');
+    if (controller.signal.aborted) throw controller.signal.reason;
+    if (error instanceof ChatError) throw error;
     throw new ChatError('Koneksi ke chatbot gagal. Silakan periksa jaringan dan coba lagi.');
   } finally {
     clearTimeout(timer);
     signal.removeEventListener('abort', cancel);
+    unsubscribe();
   }
 }

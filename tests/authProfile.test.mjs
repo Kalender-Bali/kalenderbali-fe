@@ -49,10 +49,9 @@ function assertLoggedOut() {
   assert.equal(state.user, null);
   assert.equal(state.token, null);
   assert.equal(state.refreshToken, null);
-  const persisted = JSON.parse(storage.get('kalenderbali_auth') ?? '{"state":{}}').state;
-  assert.ok(!persisted.isAuthenticated);
-  assert.ok(!persisted.user);
-  assert.ok(!persisted.token);
+  const active = storage.get('kalenderbali_auth:active');
+  assert.equal(storage.get(`kalenderbali_auth:profile:${active}`), undefined);
+  assert.equal(storage.get(`kalenderbali_auth:credentials:${active}`), undefined);
 }
 
 test('login berhasil tetapi profil 503: tolak sesi, lalu percobaan berikutnya memakai identitas resmi', async () => {
@@ -85,11 +84,12 @@ test('login berhasil tetapi profil 503: tolak sesi, lalu percobaan berikutnya me
   assert.equal(useAuthStore.getState().token, tokens.access_token);
   assert.equal(useAuthStore.getState().refreshToken, tokens.refresh_token);
   assert.equal(useAuthStore.getState().isAuthenticated, true);
-  const persisted = JSON.parse(storage.get('kalenderbali_auth')).state;
-  assert.equal(persisted.user.id, '42');
-  assert.equal(persisted.user.role, 'Guest');
-  assert.equal(persisted.user.isVerified, false);
-  assert.equal(persisted.token, tokens.access_token);
+  const active = storage.get('kalenderbali_auth:active');
+  const persisted = JSON.parse(storage.get(`kalenderbali_auth:profile:${active}`));
+  assert.equal(persisted.id, '42');
+  assert.equal(persisted.role, 'Guest');
+  assert.equal(persisted.isVerified, false);
+  assert.equal(JSON.parse(storage.get(`kalenderbali_auth:credentials:${active}`)).token, tokens.access_token);
 });
 
 test('profil masih dimuat: token dan status login belum disimpan', async () => {
@@ -165,8 +165,7 @@ test('hasil sinkronisasi akun lama tidak mengubah akun yang sudah berganti', asy
     await started;
     useAuthStore.getState().login({ id: '99', role: 'Guest', isPremium: false }, 'new-token', 'new-refresh');
     settle();
-    if (fails) await assert.rejects(pending);
-    else await pending;
+    assert.equal(await pending, null);
     assert.equal(useAuthStore.getState().user.id, '99');
     assert.equal(useAuthStore.getState().user.isPremium, false);
     assert.equal(useAuthStore.getState().user.subscriptionUnavailable, undefined);
@@ -184,6 +183,27 @@ test('kesalahan kredensial dan verifikasi email tetap diteruskan tanpa meminta p
     assert.deepEqual(urls, ['/login']);
     assertLoggedOut();
   }
+});
+
+test('verified Google linking sends local bearer proof and revokes the temporary session', { timeout: 1000 }, async () => {
+  const requests = [];
+  let finishLogout;
+  const loggedOut = new Promise(resolve => { finishLogout = resolve; });
+  const linked = { ...tokens, access_token: 'linked-access-token' };
+  apiClient.defaults.adapter = async config => {
+    requests.push(config);
+    if (config.url === '/logout') finishLogout();
+    return response(config, config.url === '/login' ? tokens : linked);
+  };
+  const input = { id_token: 'google-id-token', current_password: credentials.password };
+  assert.deepEqual(await authService.googleLink(input, credentials.email), linked);
+  await loggedOut;
+  assert.deepEqual(requests.map(request => request.url), ['/login', '/auth/google/link', '/logout']);
+  assert.deepEqual(JSON.parse(requests[0].data), credentials);
+  assert.equal(requests[1].headers.Authorization, 'Bearer new-access-token');
+  assert.deepEqual(JSON.parse(requests[1].data), input);
+  assert.deepEqual(JSON.parse(requests[2].data), { refresh_token: tokens.refresh_token });
+  assertLoggedOut();
 });
 
 test('update profile sends both editable fields', async () => {

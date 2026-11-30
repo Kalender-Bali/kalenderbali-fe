@@ -107,9 +107,11 @@ export function useMyWartaList(params: WartaFilterParams, isEnabled = true) {
  * @param id - ID artikel (angka atau string numerik), null jika modal tertutup
  */
 export function useWartaDetail(id: number | string | null) {
+  const scope = useAuthQueryScope();
   return useReadQuery<ArticleBackendItem | null>({
-    queryKey: ['articles', 'detail', String(id)],
-    queryFn: () => (id ? fetchArticleDetail(id) : null),
+    queryKey: ['articles', 'detail', String(id), scope],
+    meta: { authScoped: true },
+    queryFn: ({ signal }) => (id ? fetchArticleDetail(id, signal) : null),
     enabled: Boolean(id),
     staleTime: 1000 * 60 * 10, // Data detail artikel statis selama 10 menit
     refetchOnWindowFocus: false,

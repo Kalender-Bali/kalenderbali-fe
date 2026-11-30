@@ -2,6 +2,7 @@ import { toApiError } from '@/lib/apiError';
 import { useState, useEffect } from 'react';
 import { KeyRound, X, AlertCircle, CheckCircle2, Loader2, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { authService } from '../services/authService';
+import { isValidNewPassword, passwordRequirements } from '../passwordPolicy';
 
 /**
  * ==============================================================================
@@ -25,7 +26,7 @@ interface ForgotPasswordModalProps {
  * ==============================================================================
  * Alur reset kata sandi sesuai kontrak backend Go (frontend-auth-contract.md):
  * 1. Langkah 1: Meminta kode reset ke email (POST /forgot-password)
- * 2. Langkah 2: Memverifikasi kode 4-digit numerik (POST /verify-reset-code) -> mendapat reset_grant
+ * 2. Langkah 2: Memverifikasi kode dari email (POST /verify-reset-code) -> mendapat reset_grant
  * 3. Langkah 3: Menginput kata sandi baru (POST /reset-password) menggunakan reset_grant
  */
 export default function ForgotPasswordModal({
@@ -33,7 +34,7 @@ export default function ForgotPasswordModal({
   onClose,
   initialEmail = '',
 }: ForgotPasswordModalProps) {
-  // Step aktif: 1 = Input Email, 2 = Input Kode 4-Digit, 3 = Input Password Baru, 4 = Sukses
+  // Step aktif: 1 = Input Email, 2 = Input Kode, 3 = Input Password Baru, 4 = Sukses
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
 
   const [email, setEmail] = useState('');
@@ -97,11 +98,13 @@ export default function ForgotPasswordModal({
     }
   };
 
-  // Langkah 2: Verifikasi Kode 4-Digit OTP
+  const canVerifyCode = /^[A-Za-z0-9_-]{43}$/.test(code.trim());
+
+  // Langkah 2: Verifikasi Kode Reset
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (code.trim().length !== 4) {
-      setErrorMessage('Harap masukkan 4 digit kode numerik.');
+    if (!canVerifyCode) {
+      setErrorMessage('Salin dan tempel kode reset lengkap dari email.');
       return;
     }
 
@@ -115,13 +118,8 @@ export default function ForgotPasswordModal({
       setResetGrant(res.reset_grant);
       setStep(3);
     } catch (caught) {
-    const err = toApiError(caught);
-      const remaining = err.remainingAttempts;
-      if (remaining !== undefined) {
-        setErrorMessage(`Kode salah. Sisa kesempatan mencoba: ${remaining} kali.`);
-      } else {
-        setErrorMessage(err.message || 'Kode verifikasi tidak valid atau telah kedaluwarsa.');
-      }
+      const err = toApiError(caught);
+      setErrorMessage(err.message || 'Kode verifikasi tidak valid atau telah kedaluwarsa.');
     } finally {
       setIsLoading(false);
     }
@@ -130,8 +128,8 @@ export default function ForgotPasswordModal({
   // Langkah 3: Simpan Kata Sandi Baru
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPassword || newPassword.length < 6) {
-      setErrorMessage('Kata sandi baru minimal 6 karakter.');
+    if (!isValidNewPassword(newPassword)) {
+      setErrorMessage(passwordRequirements);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -175,7 +173,7 @@ export default function ForgotPasswordModal({
               </h3>
               <p className="text-xs text-slate-500 font-medium">
                 {step === 1 && 'Langkah 1: Masukkan email akun Anda'}
-                {step === 2 && 'Langkah 2: Masukkan kode verifikasi 4-digit'}
+                {step === 2 && 'Langkah 2: Masukkan kode reset'}
                 {step === 3 && 'Langkah 3: Tentukan kata sandi baru'}
                 {step === 4 && 'Kata sandi berhasil diperbarui'}
               </p>
@@ -208,7 +206,7 @@ export default function ForgotPasswordModal({
           {step === 1 && (
             <form onSubmit={handleRequestCode} className="space-y-4">
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Masukkan alamat email yang terdaftar pada akun Anda. Kami akan mengirimkan 4-digit kode reset sandi ke email Anda.
+                Masukkan alamat email akun Anda untuk meminta kode reset kata sandi.
               </p>
 
               <div className="space-y-1.5">
@@ -247,33 +245,34 @@ export default function ForgotPasswordModal({
           )}
 
           {/* ================================================================ */}
-          {/* STEP 2: INPUT KODE VERIFIKASI 4-DIGIT                            */}
+          {/* STEP 2: INPUT KODE RESET                                       */}
           {/* ================================================================ */}
           {step === 2 && (
             <form onSubmit={handleVerifyCode} className="space-y-4">
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Kode 4-digit telah dikirim ke <span className="font-bold text-[#0f172a]">{email}</span>. Silakan masukkan di bawah ini:
+                Jika alamat <span className="font-bold text-[#0f172a]">{email}</span> terdaftar, salin kode reset dari email lalu tempel di sini.
               </p>
 
               <div className="space-y-1.5">
-                <label className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block">
-                  KODE VERIFIKASI (4 DIGIT)
+                <label htmlFor="password-reset-code" className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block">
+                  KODE RESET
                 </label>
                 <input
                   type="text"
-                  inputMode="numeric"
-                  maxLength={4}
+                  id="password-reset-code"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="••••"
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="Tempel kode dari email"
                   autoFocus
-                  className="w-full h-12 px-4 rounded-xl border border-slate-200 bg-[#f8fafc] text-center text-2xl font-extrabold tracking-[0.5em] text-[#0f172a] tabular-nums placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all"
+                  className="w-full h-12 px-4 rounded-xl border border-slate-200 bg-[#f8fafc] text-sm font-semibold text-[#0f172a] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all"
                 />
               </div>
 
               <button
                 type="submit"
-                disabled={isLoading || code.length !== 4}
+                disabled={isLoading || !canVerifyCode}
                 className="w-full h-11 px-6 rounded-xl bg-[#0e9f90] hover:bg-[#0c8a7d] active:bg-[#0a756a] text-white font-bold text-sm shadow-xs transition-all active:scale-98 cursor-pointer inline-flex items-center justify-center gap-2 [touch-action:manipulation] disabled:opacity-50 mt-2"
               >
                 {isLoading ? (
@@ -301,16 +300,19 @@ export default function ForgotPasswordModal({
               </p>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block">
+                <label htmlFor="reset-new-password" className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block">
                   KATA SANDI BARU
                 </label>
                 <div className="relative">
                   <input
+                    id="reset-new-password"
                     type={showPassword ? 'text' : 'password'}
                     required
+                    autoComplete="new-password"
+                    aria-describedby="reset-password-requirements"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimal 6 karakter"
+                    placeholder="Masukkan kata sandi baru"
                     className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all"
                   />
                   <button
@@ -321,6 +323,7 @@ export default function ForgotPasswordModal({
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
+                <p id="reset-password-requirements" className="text-xs text-slate-500">{passwordRequirements}</p>
               </div>
 
               <div className="space-y-1">

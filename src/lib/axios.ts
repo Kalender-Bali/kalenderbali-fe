@@ -1,5 +1,5 @@
-import axios from 'axios';
-import { useAuthStore } from '@/stores/useAuthStore';
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import { authQueryScope, syncAuthSession, useAuthStore } from '@/stores/useAuthStore';
 import { CALENDAR_RULES_VERSION, usesCalendarRules } from './calendarCache';
 
 /**
@@ -17,6 +17,29 @@ export const apiClient = axios.create({
   timeout: 15000, // Timeout 15 detik untuk mengantisipasi jaringan lambat
 });
 
+type SessionRequest = InternalAxiosRequestConfig & {
+  authSession?: { id: string; token: string; scope: string };
+  authRetried?: boolean;
+};
+
+const publicAuthPaths = new Set([
+  '/login', '/register', '/refresh', '/logout', '/verify-email', '/resend-verification',
+  '/forgot-password', '/verify-reset-code', '/reset-password', '/auth/google',
+  '/auth/google/register', '/auth/google/link',
+  '/session/refresh', '/session/logout',
+]);
+
+export function webSessionRequest(binding: string) {
+  return { withCredentials: true, headers: { 'Content-Type': 'application/json', 'X-Web-Session': binding } };
+}
+
+export function withBrowserAuthLock<T>(key: string, operation: () => Promise<T>): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  return locks
+    ? locks.request(`kalenderbali-auth:${key}`, { signal: AbortSignal.timeout(10000) }, operation)
+    : operation();
+}
+
 /**
  * ==============================================================================
  * REQUEST INTERCEPTOR: SINKRONISASI BEARER TOKEN JWT
@@ -25,7 +48,7 @@ export const apiClient = axios.create({
  * Mencegah anti-pattern penyimpanan ganda pada localStorage.
  */
 apiClient.interceptors.request.use(
-  (config) => {
+  (config: SessionRequest) => {
     if ((!config.method || config.method.toLowerCase() === 'get') && usesCalendarRules(config.url)) {
       if (config.params instanceof URLSearchParams) {
         config.params = new URLSearchParams(config.params);
@@ -34,41 +57,100 @@ apiClient.interceptors.request.use(
         config.params = { ...config.params, rules_version: CALENDAR_RULES_VERSION };
       }
     }
-    // Ambil token aktif dari state Zustand
-    const token = useAuthStore.getState().token;
-    if (token && !config.headers.Authorization) {
-      config.headers.Authorization = `Bearer ${token}`;
+    if (publicAuthPaths.has(config.url ?? '')) return config;
+    if (config.authSession || !config.headers.has('Authorization')) {
+      const startingScope = config.authSession?.scope ?? authQueryScope(useAuthStore.getState());
+      const current = syncAuthSession();
+      const { sessionId, token } = current;
+      if (startingScope !== authQueryScope(current)) {
+        throw new axios.CanceledError('Sesi berubah.');
+      }
+      if (token) {
+        config.headers.set('Authorization', `Bearer ${token}`);
+        if (sessionId) config.authSession = { id: sessionId, token, scope: startingScope };
+      }
     }
     return config;
   },
   (error) => {
-    return Promise.reject(error);
-  }
+    throw error;
+  },
+  { synchronous: true },
 );
 
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (value: unknown) => void;
-  reject: (reason: unknown) => void;
-}> = [];
+const refreshing = new Map<string, Promise<string | null>>();
 
-const processQueue = (error: unknown, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve(token);
+export function endRejectedSession(sessionId: string, rejectedToken: string | null) {
+  const current = syncAuthSession();
+  if (current.sessionId === sessionId && current.token === rejectedToken) current.logout();
+}
+
+export function refreshSessionAccess(sessionId: string, rejectedToken: string | null): Promise<string | null> {
+  const pending = refreshing.get(sessionId);
+  if (pending) return pending;
+
+  async function rotate() {
+    const current = syncAuthSession();
+    if (current.sessionId !== sessionId) return null;
+    if (current.token !== rejectedToken) return current.token;
+    if (!current.refreshToken && !current.webSessionId) {
+      endRejectedSession(sessionId, rejectedToken);
+      return null;
     }
-  });
-  failedQueue = [];
+
+    try {
+      const baseURL = (apiClient.defaults.baseURL || '/api/v1').replace(/\/$/, '');
+      const auth = current.webSessionId
+        ? { url: `${baseURL}/session/refresh`, body: {}, config: webSessionRequest(current.webSessionId) }
+        : { url: `${baseURL}/refresh`, body: { refresh_token: current.refreshToken }, config: { headers: { 'Content-Type': 'application/json' } } };
+      const { data } = await axios.post<{ access_token: string; refresh_token?: string }>(
+        auth.url, auth.body, { ...auth.config, timeout: 10000 },
+      );
+      const latest = syncAuthSession();
+      if (latest.sessionId !== sessionId) return null;
+      if (latest.token !== rejectedToken || latest.refreshToken !== current.refreshToken) return latest.token;
+      if (typeof data?.access_token !== 'string' || !data.access_token) return null;
+      latest.setToken(data.access_token, typeof data.refresh_token === 'string' ? data.refresh_token : undefined);
+      const committed = syncAuthSession();
+      return committed.sessionId === sessionId ? committed.token : null;
+    } catch (error) {
+      const latest = syncAuthSession();
+      if (latest.sessionId !== sessionId) return null;
+      if (latest.token !== rejectedToken || latest.refreshToken !== current.refreshToken) return latest.token;
+      if (axios.isAxiosError(error) && (error.response?.status === 401 || error.response?.status === 403)) {
+        endRejectedSession(sessionId, rejectedToken);
+      }
+      return null;
+    }
+  }
+
+  const binding = useAuthStore.getState().webSessionId;
+  if (binding && !globalThis.navigator?.locks) return Promise.resolve(null);
+  // shortcut: legacy JSON sessions can rotate concurrently without Web Locks, add a fallback if those browsers need multi-tab refresh.
+  const request = withBrowserAuthLock(binding ?? sessionId, rotate)
+    .catch(() => null)
+    .finally(() => refreshing.delete(sessionId));
+  refreshing.set(sessionId, request);
+  return request;
+}
+
+type ApiErrorPayload = {
+  error?: string | { message?: string; code?: string };
+  message?: string;
+  code?: string;
+  reason?: string;
+  remaining_attempts?: number;
+  retry_at?: string | null;
+  email?: string;
 };
 
-function extractErrorMessage(error: any): string {
+function extractErrorMessage(error: AxiosError<ApiErrorPayload>): string {
   const errorPayload = error.response?.data;
+  const payloadError = errorPayload?.error;
   let errorMessage =
-    errorPayload?.error?.message ||
+    (typeof payloadError === 'object' ? payloadError?.message : undefined) ||
     errorPayload?.message ||
-    (typeof errorPayload?.error === 'string' ? errorPayload.error : null);
+    (typeof payloadError === 'string' ? payloadError : null);
 
   if (!errorMessage) {
     if (error.response?.status === 502) {
@@ -82,7 +164,7 @@ function extractErrorMessage(error: any): string {
   return errorMessage;
 }
 
-function createApiError(error: any) {
+function createApiError(error: AxiosError<ApiErrorPayload>) {
   const errorPayload = error.response?.data;
   const errorMessage = extractErrorMessage(error);
   const err = new Error(errorMessage) as Error & {
@@ -96,7 +178,7 @@ function createApiError(error: any) {
   };
 
   err.status = error.response?.status;
-  err.code = errorPayload?.code || errorPayload?.error?.code;
+  err.code = errorPayload?.code || (typeof errorPayload?.error === 'object' ? errorPayload.error?.code : undefined);
   err.reason = errorPayload?.reason;
   err.remainingAttempts = errorPayload?.remaining_attempts;
   err.retryAt = errorPayload?.retry_at;
@@ -114,6 +196,8 @@ function createApiError(error: any) {
  */
 apiClient.interceptors.response.use(
   (response) => {
+    const session = (response.config as SessionRequest).authSession;
+    if (session && authQueryScope(syncAuthSession()) !== session.scope) throw new axios.CanceledError('Sesi berubah.');
     return response;
   },
   async (error) => {
@@ -122,71 +206,21 @@ apiClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    const originalRequest = error.config;
-    const activeToken = useAuthStore.getState().token;
-    const refreshToken = useAuthStore.getState().refreshToken;
-    const headers = originalRequest?.headers;
-    const requestAuthorization = headers?.get?.('Authorization') ?? headers?.Authorization;
-    const isCurrentToken = Boolean(activeToken && requestAuthorization === `Bearer ${activeToken}`);
-    const isAuthUrl = Boolean(
-      originalRequest?.url?.includes('/refresh') ||
-      originalRequest?.url?.includes('/login') ||
-      originalRequest?.url?.includes('/register')
-    );
-
-    // Jika memiliki refreshToken aktif dan token kedaluwarsa, lakukan silent token refresh
-    if (error.response?.status === 401 && isCurrentToken && refreshToken && !originalRequest?._retry && !isAuthUrl) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((newToken) => {
-            if (originalRequest.headers) {
-              if (typeof originalRequest.headers.set === 'function') {
-                originalRequest.headers.set('Authorization', `Bearer ${newToken}`);
-              } else {
-                originalRequest.headers.Authorization = `Bearer ${newToken}`;
-              }
-            }
-            return apiClient(originalRequest);
-          })
-          .catch((err) => Promise.reject(err));
-      }
-
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      const refreshUrl = `${apiClient.defaults.baseURL || '/api/v1'}/refresh`;
-      try {
-        const { data } = await axios.post<{ access_token: string; refresh_token?: string }>(
-          refreshUrl,
-          { refresh_token: refreshToken },
-          { headers: { 'Content-Type': 'application/json' }, timeout: 10000 }
-        );
-        const newAccessToken = data.access_token;
-        const newRefreshToken = data.refresh_token || refreshToken;
-        useAuthStore.getState().setToken(newAccessToken, newRefreshToken);
-        if (originalRequest.headers) {
-          if (typeof originalRequest.headers.set === 'function') {
-            originalRequest.headers.set('Authorization', `Bearer ${newAccessToken}`);
-          } else {
-            originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-          }
+    const request = error.config as SessionRequest | undefined;
+    const session = request?.authSession;
+    const current = syncAuthSession();
+    if (session && authQueryScope(current) !== session.scope) throw new axios.CanceledError('Sesi berubah.');
+    if (request && session && !request.signal?.aborted && error.response?.status === 401) {
+      if (request.authRetried || (!current.refreshToken && !current.webSessionId && current.token === session.token)) {
+        endRejectedSession(session.id, session.token);
+      } else {
+        const token = await refreshSessionAccess(session.id, session.token);
+        if (authQueryScope(syncAuthSession()) !== session.scope) throw new axios.CanceledError('Sesi berubah.');
+        if (token) {
+          request.authRetried = true;
+          return apiClient(request);
         }
-        processQueue(null, newAccessToken);
-        return apiClient(originalRequest);
-      } catch (refreshErr) {
-        processQueue(refreshErr, null);
-        useAuthStore.getState().logout();
-        return Promise.reject(createApiError(error));
-      } finally {
-        isRefreshing = false;
       }
-    }
-
-    // Respons 401 dari token lama tidak boleh menghapus sesi yang sudah berganti.
-    if (error.response?.status === 401 && isCurrentToken) {
-      useAuthStore.getState().logout();
     }
 
     return Promise.reject(createApiError(error));

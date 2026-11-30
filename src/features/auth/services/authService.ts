@@ -1,7 +1,7 @@
 import { hasActivePremium } from '@/lib/subscription';
-import { apiClient } from '@/lib/axios';
+import { apiClient, webSessionRequest, withBrowserAuthLock } from '@/lib/axios';
 import { apiObject } from '@/lib/apiResponse';
-import { useAuthStore, type AuthUser } from '@/stores/useAuthStore';
+import { syncAuthSession, useAuthStore, type AuthUser } from '@/stores/useAuthStore';
 import type {
   LoginRequest,
   LoginResponse,
@@ -25,6 +25,39 @@ import type {
   UserSubscriptionData,
   UserTier,
 } from '../types/auth.types';
+
+const pendingWebLogoutPrefix = 'kalenderbali_web_logout:';
+const webLogouts = new Map<string, Promise<boolean>>();
+
+function revokeWebSession(binding: string): Promise<boolean> {
+  const existing = webLogouts.get(binding);
+  if (existing) return existing;
+  const key = pendingWebLogoutPrefix + binding;
+  try { window.localStorage.setItem(key, '1'); } catch { /* Storage is unavailable. */ }
+  const request = withBrowserAuthLock(binding, async () => {
+    await apiClient.post('/session/logout', {}, webSessionRequest(binding));
+    try { window.localStorage.removeItem(key); } catch { /* Storage is unavailable. */ }
+    return true;
+  }).catch(() => false).finally(() => webLogouts.delete(binding));
+  webLogouts.set(binding, request);
+  return request;
+}
+
+async function sessionLogin<T extends { access_token?: string; web_session_id?: string }>(path: string, payload: unknown, accessToken?: string): Promise<T> {
+  const cookieMode = import.meta.env.VITE_WEB_SESSION_COOKIE === 'true';
+  if (cookieMode && !globalThis.navigator?.locks) {
+    throw new Error('Sesi aman membutuhkan browser yang mendukung Web Locks. Silakan perbarui browser Anda.');
+  }
+  const config = cookieMode ? webSessionRequest('cookie') : undefined;
+  const { data } = await apiClient.post<T>(path, payload, accessToken ? {
+    ...config,
+    headers: { ...config?.headers, Authorization: `Bearer ${accessToken}` },
+  } : config);
+  if (cookieMode && data.access_token && !data.web_session_id) {
+    throw new Error('Sesi web belum tersedia. Periksa konfigurasi server.');
+  }
+  return data;
+}
 
 export class ProfileLoadError extends Error {
   readonly code = 'PROFILE_UNAVAILABLE';
@@ -127,18 +160,17 @@ export const authService = {
    * Endpoint: POST /api/v1/login
    */
   async login(payload: LoginRequest): Promise<LoginResponse> {
-    const response = await apiClient.post<LoginResponse>('/login', payload);
-    return response.data;
+    return sessionLogin<LoginResponse>('/login', payload);
   },
 
   /**
    * Mengambil data profil lengkap pengguna yang sedang aktif menggunakan Bearer Token
    * Endpoint: GET /api/v1/users/profile
    */
-  async getProfile(customToken?: string): Promise<BackendUserProfile> {
+  async getProfile(customToken?: string, signal?: AbortSignal): Promise<BackendUserProfile> {
     try {
       const headers = customToken ? { Authorization: `Bearer ${customToken}` } : undefined;
-      const response = await apiClient.get<UserProfileResponse>('/users/profile', { headers });
+      const response = await apiClient.get<UserProfileResponse>('/users/profile', { headers, signal });
       const profile = response.data?.data;
       assertUserProfile(profile);
       return profile;
@@ -178,6 +210,17 @@ export const authService = {
     }
   },
 
+  async loadSessionUser(accessToken: string, webSessionId?: string): Promise<AuthUser> {
+    try {
+      return await this.buildAuthUser(await this.getProfile(accessToken), accessToken);
+    } catch (error) {
+      if (webSessionId) {
+        void revokeWebSession(webSessionId);
+      }
+      throw error;
+    }
+  },
+
   /**
    * Helper Tingkat Tinggi: Login sekaligus Ambil Profil & Cek Langganan store_purchases
    * Menyederhanakan penulisan kode di komponen antarmuka (LoginPage) agar tetap ringkas.
@@ -185,7 +228,8 @@ export const authService = {
   async loginAndFetchProfile(payload: LoginRequest): Promise<{
     user: AuthUser;
     token: string;
-    refreshToken: string;
+    refreshToken?: string;
+    webSessionId?: string;
   }> {
     // 1. Dapatkan token dari endpoint login (POST /api/v1/login)
     const loginResult = await this.login(payload);
@@ -193,13 +237,13 @@ export const authService = {
 
     // 2. Profil wajib berhasil. Gangguan pemeriksaan langganan ditandai terpisah.
     // Token belum disimpan ke store sehingga profil gagal tidak membuat sesi semu.
-    const profile = await this.getProfile(token);
-    const user = await this.buildAuthUser(profile, token);
+    const user = await this.loadSessionUser(token, loginResult.web_session_id);
 
     return {
       user,
       token: loginResult.access_token,
       refreshToken: loginResult.refresh_token,
+      webSessionId: loginResult.web_session_id,
     };
   },
 
@@ -208,35 +252,28 @@ export const authService = {
    * Jika status transaksi di store_purchases berubah atau kedaluwarsa, store diperbarui otomatis.
    */
   async syncUserSubscription(): Promise<AuthUser | null> {
-    const currentState = useAuthStore.getState();
+    const currentState = syncAuthSession();
     if (!currentState.isAuthenticated || !currentState.user) {
       return null;
     }
-    const isCurrentSession = () => {
-      const latest = useAuthStore.getState();
-      return latest.isAuthenticated && latest.user?.id === currentState.user?.id && latest.token === currentState.token;
-    };
-
     try {
-      const sub = await this.getMyActiveSubscription(currentState.token || undefined);
-      if (!isCurrentSession()) return useAuthStore.getState().user;
+      const sub = await this.getMyActiveSubscription();
+      const current = syncAuthSession();
+      if (!current.user || current.sessionId !== currentState.sessionId) return null;
 
       const premiumExpiresAt = sub.active_until ?? null;
       const isPremium = hasActivePremium({ isPremium: Boolean(sub.is_premium), premiumExpiresAt });
-      const tier = getUserTier(currentState.user.role, isPremium, premiumExpiresAt);
-
-      const updatedUser: AuthUser = {
-        ...currentState.user,
+      current.updateUser({
         isPremium,
         premiumExpiresAt,
-        tier,
+        tier: getUserTier(current.user.role, isPremium, premiumExpiresAt),
         subscriptionUnavailable: false,
-      };
-
-      currentState.updateUser(updatedUser);
-      return updatedUser;
+      });
+      return syncAuthSession().user;
     } catch (error) {
-      if (isCurrentSession()) currentState.updateUser({ subscriptionUnavailable: true });
+      const current = syncAuthSession();
+      if (current.sessionId !== currentState.sessionId) return null;
+      current.updateUser({ subscriptionUnavailable: true });
       throw error;
     }
   },
@@ -279,7 +316,7 @@ export const authService = {
   },
 
   /**
-   * Lupa Password Langkah 2: Memverifikasi kode 4-digit reset untuk mendapatkan reset_grant
+   * Lupa Password Langkah 2: Memverifikasi kode reset dari email untuk mendapatkan reset_grant
    * Endpoint: POST /api/v1/verify-reset-code
    */
   async verifyResetCode(payload: VerifyResetCodeRequest): Promise<VerifyResetCodeResponse> {
@@ -302,8 +339,7 @@ export const authService = {
    */
   async googleLogin(idToken: string): Promise<GoogleLoginResponse> {
     const payload: GoogleLoginRequest = { id_token: idToken };
-    const response = await apiClient.post<GoogleLoginResponse>('/auth/google', payload);
-    return response.data;
+    return sessionLogin<GoogleLoginResponse>('/auth/google', payload);
   },
 
   /**
@@ -311,34 +347,66 @@ export const authService = {
    * Endpoint: POST /api/v1/auth/google/register
    */
   async googleRegister(payload: GoogleRegisterRequest): Promise<LoginResponse> {
-    const response = await apiClient.post<LoginResponse>('/auth/google/register', payload);
-    return response.data;
+    return sessionLogin<LoginResponse>('/auth/google/register', payload);
   },
 
   /**
    * Menautkan akun Google ke akun lokal yang sudah ada
    * Endpoint: POST /api/v1/auth/google/link
    */
-  async googleLink(payload: GoogleLinkRequest): Promise<LoginResponse> {
-    const response = await apiClient.post<LoginResponse>('/auth/google/link', payload);
-    return response.data;
+  async googleLink(payload: GoogleLinkRequest, email?: string): Promise<LoginResponse> {
+    const proof = email && payload.current_password
+      ? await sessionLogin<LoginResponse>('/login', { email, password: payload.current_password })
+      : undefined;
+    try {
+      return await sessionLogin<LoginResponse>('/auth/google/link', payload, proof?.access_token);
+    } finally {
+      if (proof?.web_session_id) {
+        void revokeWebSession(proof.web_session_id);
+      } else if (proof?.refresh_token) {
+        void apiClient.post('/logout', { refresh_token: proof.refresh_token }).catch(() => undefined);
+      }
+    }
+  },
+
+  async acceptSession(user: AuthUser, token: string, refreshToken?: string, webSessionId?: string): Promise<void> {
+    await withBrowserAuthLock('activate', async () => {
+      const previous = syncAuthSession();
+      previous.login(user, token, refreshToken, webSessionId);
+      if (previous.webSessionId && previous.webSessionId !== webSessionId) void revokeWebSession(previous.webSessionId);
+    });
+  },
+
+  async retryWebLogouts(): Promise<void> {
+    let bindings: string[];
+    try {
+      const storage = window.localStorage;
+      bindings = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+        .filter((key): key is string => key?.startsWith(pendingWebLogoutPrefix) ?? false)
+        .map((key) => key.slice(pendingWebLogoutPrefix.length));
+    } catch {
+      return;
+    }
+    await Promise.all(bindings.map(revokeWebSession));
   },
 
   /**
    * Menghapus sesi masuk di backend dan membersihkan penyimpanan state lokal
    * Endpoint: POST /api/v1/logout
    */
-  async logout(): Promise<void> {
-    const refreshToken = useAuthStore.getState().refreshToken;
+  async logout(): Promise<boolean> {
+    const previousId = useAuthStore.getState().sessionId;
+    const { sessionId, token, refreshToken, webSessionId, logout } = syncAuthSession();
+    if (previousId !== sessionId) return true;
+    const revocation = webSessionId ? revokeWebSession(webSessionId) : null;
+    logout();
+    if (revocation) return revocation;
     try {
       if (refreshToken) {
-        await apiClient.post('/logout', { refresh_token: refreshToken });
+        const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+        await apiClient.post('/logout', { refresh_token: refreshToken }, { headers });
       }
-    } catch (err) {
-      // Sesuai kontrak: logout di sisi klien tetap wajib dilakukan walaupun request jaringan gagal
-      console.warn('Network logout failed, clearing local session anyway:', err);
-    } finally {
-      useAuthStore.getState().logout();
-    }
+      return true;
+    } catch { return false; }
   },
 };

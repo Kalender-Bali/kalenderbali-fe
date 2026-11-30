@@ -37,7 +37,7 @@ const { JodohHero } = await server.ssrLoadModule('/src/features/jodoh/components
 const { JodohFormSection } = await server.ssrLoadModule('/src/features/jodoh/components/JodohFormSection.tsx');
 const { JodohResultSection } = await server.ssrLoadModule('/src/features/jodoh/components/JodohResultSection.tsx');
 const { JodohResultSectionSkeleton, JodohSkeleton } = await server.ssrLoadModule('/src/features/jodoh/components/JodohSkeleton.tsx');
-const { buildJodohShareCard, jodohShareStyle } = await server.ssrLoadModule('/src/features/jodoh/utils/jodohShareCard.ts');
+const { buildJodohClipboardSummary, buildJodohShareCard, jodohShareStyle } = await server.ssrLoadModule('/src/features/jodoh/utils/jodohShareCard.ts');
 const { formatCardText } = await server.ssrLoadModule('/src/features/share-card/utils/shareCardDraft.ts');
 
 // ----------------------------------------------------------------------------
@@ -73,6 +73,15 @@ const mockJodohData = {
   catatan_budaya:
     'Tenung Tripramana dapat menjadi sarana mawas diri dan saling memahami watak.',
 };
+
+test('Jodoh clipboard summary links to the calculator without legacy birth data', () => {
+  const summary = buildJodohClipboardSummary(mockJodohData, new URL(
+    'https://example.test/jodoh/?nama_diri=Made&tgl_diri=2000-01-01&tgl_pasangan=2000-01-01#hasil'
+  ));
+  assert.match(summary, /Pasangan: I Made Wijaya & Ni Luh Putu Ayu/);
+  assert.match(summary, /Cek selengkapnya di: https:\/\/example\.test\/jodoh$/);
+  assert.doesNotMatch(summary, /2000-01-01/);
+});
 
 // ----------------------------------------------------------------------------
 // BLOK 3: UJI VALIDASI INPUT SISI KLIEN (jodohApi.ts)

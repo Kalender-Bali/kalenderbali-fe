@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { MapPin, Phone, ExternalLink, Pencil, Users, Trash2, Wallet } from 'lucide-react';
 import type { KomunitasDetail } from '../types/komunitas.types';
 import { useKomunitasFinance } from '../hooks/useKomunitas';
-import { rupiah, safeHttpUrl, statusStyle, todayWita } from '../utils/komunitasUtils';
+import { rupiah, statusStyle, todayWita } from '../utils/komunitasUtils';
 import { KomunitasModal } from './KomunitasModal';
 import { primaryButton, secondaryButton } from './komunitasStyles';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
+import { safeHttpUrl } from '@/lib/safeNavigation';
 
 /** Ringkasan cepat kas diambil hanya ketika tab kas dipasang, bukan untuk seluruh kartu. */
 function QuickFinance({ profile, onOpen }: { profile: KomunitasDetail; onOpen: () => void }) {
@@ -24,7 +25,7 @@ export function KomunitasDetailModal({ profile, loading, error, onRetry, onClose
   const [tab, setTab] = useState('info');
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState('');
-  const map = safeHttpUrl(profile?.location_url || '');
+  const map = safeHttpUrl(profile?.location_url);
   return <KomunitasModal title={profile?.name || 'Profil Komunitas'} onClose={onClose} busy={busy}>
     {loading ? <div role="status" className="h-64 animate-pulse rounded-xl bg-slate-100" aria-label="Memuat profil" /> : error ? <QueryErrorState title="Profil belum dapat dibuka" error={error} onRetry={onRetry} /> : profile && <>
       <div className="flex gap-2"><span className="rounded-lg bg-teal-50 px-3 py-1 text-xs font-bold text-teal-700">Suka Duka</span><span className={`rounded-lg px-3 py-1 text-xs font-bold ${statusStyle[profile.status]}`}>{profile.status}</span></div>
@@ -32,7 +33,7 @@ export function KomunitasDetailModal({ profile, loading, error, onRetry, onClose
       {tab === 'kas' ? <QuickFinance profile={profile} onOpen={onKas} /> : <div className="space-y-5">
         <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700"><p className="flex gap-2"><MapPin size={18} className="shrink-0" />{[profile.address, profile.city, profile.province, profile.country].filter(Boolean).join(', ') || 'Alamat belum tersedia'}</p>
           <p className="flex items-center gap-2"><Phone size={17} />{profile.phone || 'Telepon belum tersedia'}</p>
-          {map && <a href={map} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 font-bold text-teal-700"><ExternalLink size={16} />Buka Google Maps</a>}
+          {map ? <a href={map} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 font-bold text-teal-700"><ExternalLink size={16} />Buka di Peta</a> : profile.location_url && <p className="text-xs text-slate-500">Tautan peta tidak tersedia</p>}
           {profile.latitude != null && profile.longitude != null && <p className="text-xs tabular-nums text-slate-500">Koordinat: {profile.latitude}, {profile.longitude}</p>}
         </div>
         <section><h3 className="mb-2 text-sm font-bold text-slate-900">Pengelola komunitas</h3>{profile.manager.length ? <ul className="space-y-2">{profile.manager.map(manager => <li key={manager.user_id} className="flex items-center gap-2 text-sm text-slate-600"><Users size={16} />{manager.name}</li>)}</ul> : <p className="text-sm text-slate-500">Belum ada pengelola terdaftar.</p>}</section>

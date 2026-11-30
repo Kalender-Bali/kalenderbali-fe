@@ -16,7 +16,7 @@ import type { JodohFormData } from '../types/jodoh.types';
  *  1. Header & Hero Banner dengan tombol Panduan (JodohHero).
  *  2. Form Masukan 2 Kolom Diri vs Pasangan + Fitur Swap (JodohFormSection).
  *  3. Dialog panduan dan contoh perhitungan Tripramana (JodohGuideModal).
- *  4. Dynamic Document Title: Memperbarui judul tab browser secara reaktif.
+ *  4. Judul tab memakai nama fitur.
  *  5. Dual-State Rendering (Sesuai fe_strategy.md):
  *     - Belum ada input: Menampilkan Form + pengantar Tripramana.
  *     - Sedang memuat: Menampilkan JodohResultSectionSkeleton (CLS = 0).
@@ -46,13 +46,11 @@ export default function JodohPage() {
   const formSectionRef = useRef<HTMLDivElement>(null);
 
   // -------------------------------------------------------------------------
-  // BLOK 1: SINKRONISASI JUDUL TAB BROWSER (DYNAMIC DOCUMENT TITLE)
+  // BLOK 1: JUDUL TAB BROWSER
   // -------------------------------------------------------------------------
   useEffect(() => {
-    document.title = data
-      ? `Tenung Tripramana · ${data.diri.nama} & ${data.pasangan.nama} | Kalender Bali`
-      : 'Ramalan Jodoh · Tenung Tripramana | Kalender Bali';
-  }, [data]);
+    document.title = 'Ramalan Jodoh · Tenung Tripramana | Kalender Bali';
+  }, []);
 
   // -------------------------------------------------------------------------
   // BLOK 2: HANDLER PENGIRIMAN & MODIFIKASI PENCARIAN

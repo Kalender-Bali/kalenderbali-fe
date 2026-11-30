@@ -37,7 +37,7 @@ function parseBlocks(text: string): Block[] {
     }
 
     // Divider: --- atau ***
-    if (/^(\-{3,}|\*{3,})$/.test(trimmed)) {
+    if (/^(-{3,}|\*{3,})$/.test(trimmed)) {
       blocks.push({ type: 'divider' });
       i++;
       continue;
@@ -139,7 +139,7 @@ function parseBlocks(text: string): Block[] {
           i + 1 < rawLines.length &&
           rawLines[i + 1].trim().startsWith('|') &&
           rawLines[i + 1].trim().endsWith('|')) ||
-        /^(\-{3,}|\*{3,})$/.test(next) ||
+        /^(-{3,}|\*{3,})$/.test(next) ||
         /^#{1,3}\s/.test(next) ||
         next.startsWith('- ') ||
         next.startsWith('* ') ||

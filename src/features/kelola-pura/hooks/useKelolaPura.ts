@@ -81,7 +81,7 @@ export function usePuraDetailData(puraId: number | string | null) {
   return useReadQuery<PuraBackendItem | null>({
     queryKey: ['pura', 'detail', String(puraId), authScope],
     meta: { authScoped: true },
-    queryFn: () => (puraId ? fetchPuraDetail(puraId) : null),
+    queryFn: ({ signal }) => (puraId ? fetchPuraDetail(puraId, signal) : null),
     enabled: Boolean(puraId),
     // Detail juga memuat mapping pengelola; periksa ulang saat halaman kembali aktif.
     staleTime: 0,
@@ -98,9 +98,11 @@ export function usePuraDetailData(puraId: number | string | null) {
  * GET /api/v1/puras/:id/piodalans
  */
 export function usePuraPiodalansData(puraId: number | string | null) {
+  const scope = useAuthQueryScope();
   return useReadQuery<PuraPiodalanRecord[]>({
-    queryKey: ['pura', 'piodalans', String(puraId)],
-    queryFn: () => (puraId ? fetchPuraPiodalans(puraId) : []),
+    queryKey: ['pura', 'piodalans', String(puraId), scope],
+    meta: { authScoped: true },
+    queryFn: ({ signal }) => (puraId ? fetchPuraPiodalans(puraId, signal) : []),
     enabled: Boolean(puraId),
     staleTime: 1000 * 60 * 15,
     refetchOnWindowFocus: false,
@@ -112,9 +114,11 @@ export function usePuraPiodalansData(puraId: number | string | null) {
  * GET /api/v1/piodalans/:id/acaras
  */
 export function usePiodalanAcarasData(piodalanId: number | string | null) {
+  const scope = useAuthQueryScope();
   return useReadQuery<PuraAcaraItem[]>({
-    queryKey: ['piodalan', 'acaras', String(piodalanId)],
-    queryFn: () => (piodalanId ? fetchPiodalanAcaras(piodalanId) : []),
+    queryKey: ['piodalan', 'acaras', String(piodalanId), scope],
+    meta: { authScoped: true },
+    queryFn: ({ signal }) => (piodalanId ? fetchPiodalanAcaras(piodalanId, signal) : []),
     enabled: Boolean(piodalanId),
     staleTime: 1000 * 60 * 15,
     refetchOnWindowFocus: false,
@@ -138,8 +142,7 @@ export function usePiodalanMutations(puraId: number | string) {
       invalidatePiodalans();
       showAlert('Jadwal piodalan baru berhasil ditambahkan!');
     },
-    onError: (err: unknown) => {
-      console.error('Gagal menambah piodalan:', err);
+    onError: () => {
       showAlert('Gagal menambah jadwal piodalan. Pastikan Anda memiliki hak akses admin.');
     },
   });
@@ -150,8 +153,7 @@ export function usePiodalanMutations(puraId: number | string) {
       invalidatePiodalans();
       showAlert('Jadwal piodalan berhasil dihapus!');
     },
-    onError: (err: unknown) => {
-      console.error('Gagal menghapus piodalan:', err);
+    onError: () => {
       showAlert('Gagal menghapus jadwal piodalan.');
     },
   });
@@ -186,8 +188,7 @@ export function useAcaraMutations(piodalanId: number | string | null) {
       invalidateAcaras();
       showAlert('Tahapan susunan acara berhasil ditambahkan!');
     },
-    onError: (err: unknown) => {
-      console.error('Gagal menambah susunan acara:', err);
+    onError: () => {
       showAlert('Gagal menambah susunan acara. Pastikan Anda memiliki hak akses admin.');
     },
   });
@@ -198,8 +199,7 @@ export function useAcaraMutations(piodalanId: number | string | null) {
       invalidateAcaras();
       showAlert('Tahapan acara berhasil dihapus!');
     },
-    onError: (err: unknown) => {
-      console.error('Gagal menghapus acara:', err);
+    onError: () => {
       showAlert('Gagal menghapus tahapan acara.');
     },
   });

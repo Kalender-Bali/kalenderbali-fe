@@ -1,8 +1,8 @@
-import { lazy, Suspense, useMemo, useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { lazy, startTransition, Suspense, useMemo, useState, useEffect } from 'react';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { isValidISODate } from '@/features/kalender/utils/calendarUtils';
-import type { OtonanHasilItem, OtonanResponseData, OtonanSearchParams, OtonanSearchType } from '../types/otonan.types';
+import { usePrivateSearchParams } from '@/lib/usePrivateSearchParams';
+import type { OtonanHasilItem, OtonanResponseData, OtonanSearchParams } from '../types/otonan.types';
 import { useOtonanSearch } from '../hooks/useOtonan';
 import { formatIndoDate, getTodayWITA } from '../utils/otonanUtils';
 import { OtonanHero } from '../components/OtonanHero';
@@ -15,6 +15,15 @@ import { DataSkeleton } from '@/components/ui/DataSkeleton';
 
 const OtonanShareCardDialog = lazy(() => import('../components/OtonanShareCardDialog')
   .then(({ OtonanShareCardDialog }) => ({ default: OtonanShareCardDialog })));
+const PRIVATE_KEYS = ['birth_date', 'time'] as const;
+
+function readLegacyBirthInput(params: URLSearchParams) {
+  return {
+    birthDate: params.get('birth_date'),
+    beforeSix: params.get('time') === 'before_06',
+    legacyWithoutType: !params.has('type'),
+  };
+}
 
 /**
  * ============================================================================
@@ -23,13 +32,11 @@ const OtonanShareCardDialog = lazy(() => import('../components/OtonanShareCardDi
  * Halaman orchestrator yang mengatur siklus hidup dan penyajian fitur Otonan:
  *
  * Prinsip Arsitektur Utama (fe_strategy.md):
- *  1. URL-as-State: Status pencarian disinkronisasikan ke query parameter URL
- *     (?type=tanggal_lahir&birth_date=1998-12-22&time=before_06&target_year=2026).
- *     Tautan dapat dibagikan (shareable), mendukung tombol Back/Forward browser,
- *     dan tahan terhadap refresh halaman (F5).
+ *  1. Data kelahiran disimpan dalam memori halaman. Mode, tahun target,
+ *     dan pilihan wewaran manual tersedia dari URL.
  *  2. Dual-State Rendering:
- *     - GAMBAR 2: Jika URL belum memiliki query pencarian -> hanya merender Form Section.
- *     - GAMBAR 1: Jika URL memiliki query pencarian valid -> merender Form Section + Result Section.
+ *     - GAMBAR 2: Form Section sebelum pencarian.
+ *     - GAMBAR 1: Form Section + Result Section setelah pencarian valid.
  *  3. Zero Layout Shift (CLS = 0): Menyajikan Skeleton Screen berdimensi presisi
  *     saat query TanStack sedang memuat data dari backend Go.
  *  4. Dynamic Document Title: Memperbarui judul tab browser secara reaktif.
@@ -37,7 +44,7 @@ const OtonanShareCardDialog = lazy(() => import('../components/OtonanShareCardDi
  */
 
 export default function OtonanPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [birthInput, setBirthInput, searchParams, setSearchParams] = usePrivateSearchParams(PRIVATE_KEYS, readLegacyBirthInput);
 
   // State modal dialog rincian wariga otonan & tanggal yang dipilih
   const [isDetailModalOpen, setIsDetailModalOpen] = useState<boolean>(false);
@@ -47,10 +54,8 @@ export default function OtonanPage() {
     item: OtonanHasilItem;
     input: OtonanResponseData['input_dinormalisasi'];
     trigger: HTMLButtonElement;
-    search: URLSearchParams;
+    request: OtonanSearchParams;
   } | null>(null);
-  // Tutup pilihan lama jika riwayat browser berpindah ke pencarian lain.
-  const selectedShare = shareSelection?.search === searchParams ? shareSelection : null;
   const closeShare = () => setShareSelection(null);
 
   const handleOpenDetailModal = (dateStr: string) => {
@@ -62,28 +67,22 @@ export default function OtonanPage() {
   const todayWITA = useMemo(() => getTodayWITA(), []);
 
   // -------------------------------------------------------------------------
-  // 1. REKONSTRUKSI PARAMETER DARI URL SEARCH PARAMS
+  // 1. PARAMETER PENCARIAN AKTIF
   // -------------------------------------------------------------------------
+  const type = searchParams.get('type');
+  const targetYearParam = searchParams.get('target_year');
+  const saptawaraId = searchParams.get('saptawara');
+  const pancawaraId = searchParams.get('pancawara');
+  const wukuId = searchParams.get('wuku');
+  const targetYear = targetYearParam ? parseInt(targetYearParam, 10) : Number(todayWITA.split('-')[0]) || 2026;
+
   const activeParams: OtonanSearchParams | null = useMemo(() => {
-    const type = searchParams.get('type') as OtonanSearchType | null;
-    const birthDate = searchParams.get('birth_date');
-    const timeParam = searchParams.get('time');
-    const targetYearParam = searchParams.get('target_year');
-
-    const saptawaraId = searchParams.get('saptawara');
-    const pancawaraId = searchParams.get('pancawara');
-    const wukuId = searchParams.get('wuku');
-
-    // Tahun target default: tahun berjalan dari todayWITA
-    const currentYear = parseInt(todayWITA.split('-')[0], 10) || 2026;
-    const targetYear = targetYearParam ? parseInt(targetYearParam, 10) : currentYear;
-
     // Skenario A: Mode Tanggal Lahir (Masehi)
-    if (birthDate !== null) {
+    if (birthInput.birthDate !== null && (type === 'tanggal_lahir' || (type === null && birthInput.legacyWithoutType))) {
       return {
         tipe_pencarian: 'tanggal_lahir',
-        tanggal_lahir: birthDate,
-        sebelum_jam_6: timeParam === 'before_06',
+        tanggal_lahir: birthInput.birthDate,
+        sebelum_jam_6: birthInput.beforeSix,
         tahun_target: targetYear,
       };
     }
@@ -101,7 +100,8 @@ export default function OtonanPage() {
 
     // Default: Belum ada pencarian aktif (GAMBAR 2)
     return null;
-  }, [searchParams, todayWITA]);
+  }, [birthInput, type, targetYear, saptawaraId, pancawaraId, wukuId]);
+  const selectedShare = shareSelection?.request === activeParams ? shareSelection : null;
   const invalidLinkedBirthDate = activeParams?.tipe_pencarian === 'tanggal_lahir' &&
     !isValidISODate(activeParams.tanggal_lahir ?? '');
   const submittedParams = invalidLinkedBirthDate ? null : activeParams;
@@ -137,22 +137,28 @@ export default function OtonanPage() {
   // 4. HANDLER PERUBAHAN & PENGIRIMAN FORM
   // -------------------------------------------------------------------------
   const handleFormSubmit = (params: OtonanSearchParams) => {
-    const newParams: Record<string, string> = {
-      type: params.tipe_pencarian,
-      target_year: String(params.tahun_target),
-    };
-
-    if (params.tipe_pencarian === 'tanggal_lahir' && params.tanggal_lahir) {
-      newParams.birth_date = params.tanggal_lahir;
-      newParams.time = params.sebelum_jam_6 ? 'before_06' : 'after_06';
-    } else if (params.tipe_pencarian === 'elemen_kalender') {
-      if (params.saptawara_id) newParams.saptawara = String(params.saptawara_id);
-      if (params.pancawara_id) newParams.pancawara = String(params.pancawara_id);
-      if (params.wuku_id) newParams.wuku = String(params.wuku_id);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('type', params.tipe_pencarian);
+    nextParams.set('target_year', String(params.tahun_target));
+    nextParams.delete('saptawara');
+    nextParams.delete('pancawara');
+    nextParams.delete('wuku');
+    if (params.tipe_pencarian === 'elemen_kalender') {
+      if (params.saptawara_id) nextParams.set('saptawara', String(params.saptawara_id));
+      if (params.pancawara_id) nextParams.set('pancawara', String(params.pancawara_id));
+      if (params.wuku_id) nextParams.set('wuku', String(params.wuku_id));
     }
 
-    // Perbarui query parameter di URL (memicu eksekusi useOtonanSearch otomatis)
-    setSearchParams(newParams);
+    startTransition(() => {
+      if (params.tipe_pencarian === 'tanggal_lahir') {
+        setBirthInput({
+          birthDate: params.tanggal_lahir ?? null,
+          beforeSix: Boolean(params.sebelum_jam_6),
+          legacyWithoutType: false,
+        });
+      }
+      setSearchParams(nextParams);
+    });
   };
 
   // Jumlah tanggal otonan di tahun target (default 2 jika belum dihitung)
@@ -228,7 +234,7 @@ export default function OtonanPage() {
             if (activeParams) setReminder({ request: structuredClone(activeParams), response: structuredClone(otonanData), date });
           }}
           onShareCard={(item, trigger) => {
-            setShareSelection({ item, trigger, input: otonanData.input_dinormalisasi, search: searchParams });
+            if (activeParams) setShareSelection({ item, trigger, input: otonanData.input_dinormalisasi, request: activeParams });
           }}
         />
       )}

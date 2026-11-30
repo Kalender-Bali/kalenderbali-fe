@@ -14,19 +14,17 @@ type ExportAuthorization =
   | { allowed: true; quota: CardExportQuota }
   | { allowed: false; quota: CardExportQuota };
 
-export async function fetchCardExportQuota(token: string, signal?: AbortSignal) {
-  const response = await apiClient.get<{ data: CardExportQuota }>('/users/card-export-quota', {
-    headers: { Authorization: `Bearer ${token}` }, signal,
-  });
+export async function fetchCardExportQuota(signal?: AbortSignal) {
+  const response = await apiClient.get<{ data: CardExportQuota }>('/users/card-export-quota', { signal });
   return response.data.data;
 }
 
-export async function authorizeCardExport(token: string, operationId: string, signal: AbortSignal): Promise<ExportAuthorization> {
+export async function authorizeCardExport(operationId: string, signal: AbortSignal): Promise<ExportAuthorization> {
   const response = await apiClient.post<{ data: CardExportQuota; code?: string }>(
     '/users/card-exports',
     { operation_id: operationId },
     {
-      headers: { Authorization: `Bearer ${token}` }, signal,
+      signal,
       // Kuota yang dikembalikan pada 409 juga merupakan status terbaru dari Go.
       validateStatus: (status) => (status >= 200 && status < 300) || status === 409,
     },

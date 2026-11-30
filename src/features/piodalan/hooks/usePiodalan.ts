@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useReadQuery } from '@/lib/useReadQuery';
+import { useAuthQueryScope } from '@/stores/useAuthStore';
 import type {
   PuraBackendItem,
   MasterDropdownOption,
@@ -679,19 +680,21 @@ export function useDayWariga(dateStr?: string | null) {
  * atau array kosong [] jika data belum diinput.
  */
 export function usePuraCeremonies(puraId?: number | null, dateStr?: string) {
+  const scope = useAuthQueryScope();
   return useReadQuery<{
     records: PuraPiodalanRecord[];
     acaras: PiodalanAcaraItem[];
     hasContributedData: boolean;
   }>({
-    queryKey: ['piodalan', 'pura', 'ceremonies', puraId, dateStr],
-    queryFn: async () => {
+    queryKey: ['piodalan', 'pura', 'ceremonies', puraId, dateStr, scope],
+    meta: { authScoped: true },
+    queryFn: async ({ signal }) => {
       if (!puraId) {
         return { records: [], acaras: [], hasContributedData: false };
       }
 
       // 1. Ambil seluruh catatan riwayat piodalan pura
-      const records = await fetchPuraPiodalans(puraId);
+      const records = await fetchPuraPiodalans(puraId, signal);
       if (!records || records.length === 0) {
         return { records: [], acaras: [], hasContributedData: false };
       }
@@ -710,7 +713,7 @@ export function usePuraCeremonies(puraId?: number | null, dateStr?: string) {
       }
 
       // 3. Ambil susunan tahapan acara untuk siklus piodalan terpilih
-      const acaras = await fetchPiodalanAcaras(targetPiodalan.id);
+      const acaras = await fetchPiodalanAcaras(targetPiodalan.id, signal);
 
       return {
         records,
@@ -733,9 +736,11 @@ export function usePuraCeremonies(puraId?: number | null, dateStr?: string) {
  * GET /api/v1/puras/:id
  */
 export function usePuraDetail(puraId?: number | null) {
+  const scope = useAuthQueryScope();
   return useReadQuery<PuraBackendItem | null>({
-    queryKey: ['piodalan', 'pura', 'detail', puraId],
-    queryFn: () => (puraId ? fetchPuraDetail(puraId) : null),
+    queryKey: ['piodalan', 'pura', 'detail', puraId, scope],
+    meta: { authScoped: true },
+    queryFn: ({ signal }) => (puraId ? fetchPuraDetail(puraId, signal) : null),
     enabled: Boolean(puraId),
     staleTime: 1000 * 60 * 30, // 30 menit
     refetchOnWindowFocus: false,

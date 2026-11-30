@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useReadQuery } from '@/lib/useReadQuery';
-import { authQueryScope, useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
+import { authQueryScope, syncAuthSession, useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
 import { authorizeCardExport, fetchCardExportQuota } from '../api/cardExportQuota';
 import { pendingCardExport } from '../utils/cardExportOperation';
 
@@ -19,9 +19,9 @@ export function useCardExportQuota() {
     gcTime: 0,
     refetchOnWindowFocus: true,
     queryFn: ({ signal }) => {
-      const state = useAuthStore.getState();
+      const state = syncAuthSession();
       if (!state.token || authQueryScope(state) !== scope) throw new DOMException('Sesi berubah.', 'AbortError');
-      return fetchCardExportQuota(state.token, signal);
+      return fetchCardExportQuota(signal);
     },
   });
   const { data, refetch } = query;
@@ -36,12 +36,11 @@ export function useCardExportQuota() {
   }, [data, refetch, signedIn]);
 
   async function authorize(file: File, signal: AbortSignal) {
-    const { user, token } = useAuthStore.getState();
+    const { user, token } = syncAuthSession();
     if (!user || !token || !signedIn) throw new Error('Masuk untuk mengekspor kartu gambar.');
     const assertSession = () => {
       signal.throwIfAborted();
-      const current = useAuthStore.getState();
-      if (authQueryScope(current) !== scope || current.token !== token) {
+      if (authQueryScope(syncAuthSession()) !== scope) {
         throw new DOMException('Sesi berubah.', 'AbortError');
       }
     };
@@ -50,7 +49,7 @@ export function useCardExportQuota() {
     // Batalkan pembacaan lama agar respons kuota yang baru tidak tertimpa.
     await client.cancelQueries({ queryKey: quotaKey(scope), exact: true });
     assertSession();
-    const result = await authorizeCardExport(token, operation.id, signal);
+    const result = await authorizeCardExport(operation.id, signal);
     operation.clear();
     assertSession();
     client.setQueryData(quotaKey(scope), result.quota);

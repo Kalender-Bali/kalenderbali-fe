@@ -15,6 +15,7 @@ after(() => server.close());
 
 const { apiClient } = await server.ssrLoadModule('/src/lib/axios.ts');
 const { fetchCardExportQuota, authorizeCardExport } = await server.ssrLoadModule('/src/features/share-card/api/cardExportQuota.ts');
+const { useAuthStore } = await server.ssrLoadModule('/src/stores/useAuthStore.ts');
 const { pendingCardExport } = await server.ssrLoadModule('/src/features/share-card/utils/cardExportOperation.ts');
 const { ShareCardActions } = await server.ssrLoadModule('/src/features/share-card/components/ShareCardActions.tsx');
 
@@ -23,7 +24,8 @@ const operationId = '00000000-0000-4000-8000-000000000001';
 
 test('kuota kartu memakai kontrak Go dan mengenali penolakan 409', async (t) => {
   const adapter = apiClient.defaults.adapter;
-  t.after(() => { apiClient.defaults.adapter = adapter; });
+  t.after(() => { apiClient.defaults.adapter = adapter; useAuthStore.getState().logout(); });
+  useAuthStore.getState().login({ id: '7', role: 'Guest', name: 'Uji', email: 'uji@example.test' }, 'sesi-uji');
   const signal = new AbortController().signal;
   const requests = [];
   apiClient.defaults.adapter = async (config) => {
@@ -34,8 +36,8 @@ test('kuota kartu memakai kontrak Go dan mengenali penolakan 409', async (t) => 
     assert.equal(config.validateStatus(status), true);
     return { config, status, statusText: '', headers: {}, data: { data: quota, code: 'daily_card_limit_reached' } };
   };
-  assert.deepEqual(await fetchCardExportQuota('sesi-uji', signal), quota);
-  assert.deepEqual(await authorizeCardExport('sesi-uji', operationId, signal), { allowed: false, quota });
+  assert.deepEqual(await fetchCardExportQuota(signal), quota);
+  assert.deepEqual(await authorizeCardExport(operationId, signal), { allowed: false, quota });
   assert.deepEqual(requests, [
     ['get', '/users/card-export-quota', undefined],
     ['post', '/users/card-exports', { operation_id: operationId }],

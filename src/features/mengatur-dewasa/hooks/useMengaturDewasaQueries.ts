@@ -3,7 +3,7 @@ import { readQueryFeedback } from '@/lib/useReadQuery';
 import { useCallback, useEffect, useRef } from 'react';
 import { useMutation, useQueries } from '@tanstack/react-query';
 import { useReadQuery } from '@/lib/useReadQuery';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { authQueryScope, syncAuthSession, useAuthStore } from '@/stores/useAuthStore';
 import {
   fetchDewasaActivities,
   fetchDewasaActivity,
@@ -85,31 +85,30 @@ export function useMengaturDewasaSearch() {
     // Jangan antrekan input pribadi saat offline untuk dijalankan pada sesi lain.
     networkMode: 'always',
     mutationFn: async (request: MengaturDewasaSearchRequest) => {
-      const session = useAuthStore.getState();
+      const session = syncAuthSession();
       if (!session.isAuthenticated || !session.user || !session.token) {
         throw new Error('Masuk terlebih dahulu untuk mencari tanggal.');
       }
       controllerRef.current?.abort();
       const controller = new AbortController();
       controllerRef.current = controller;
+      const scope = authQueryScope(session);
+      const assertSession = () => {
+        controller.signal.throwIfAborted();
+        if (authQueryScope(syncAuthSession()) !== scope) {
+          throw new DOMException('Sesi berubah. Silakan ulangi pencarian.', 'AbortError');
+        }
+      };
       try {
         const result = await withReadRetry(() => {
-          const current = useAuthStore.getState();
-          if (!current.isAuthenticated || current.user?.id !== session.user?.id || current.token !== session.token) {
-            throw new DOMException('Sesi berubah. Silakan ulangi pencarian.', 'AbortError');
-          }
+          assertSession();
           return searchMengaturDewasa(request, controller.signal);
         }, controller.signal);
-        const current = useAuthStore.getState();
-        if (
-          controller.signal.aborted ||
-          !current.isAuthenticated ||
-          current.user?.id !== session.user.id ||
-          current.token !== session.token
-        ) {
-          throw new Error('Sesi berubah. Silakan ulangi pencarian.');
-        }
+        assertSession();
         return result;
+      } catch (error) {
+        assertSession();
+        throw error;
       } finally {
         if (controllerRef.current === controller) controllerRef.current = null;
       }
@@ -119,11 +118,7 @@ export function useMengaturDewasaSearch() {
   const { reset } = mutation;
   useEffect(() => {
     const unsubscribe = useAuthStore.subscribe((current, previous) => {
-      if (
-        current.user?.id !== previous.user?.id ||
-        current.token !== previous.token ||
-        current.isAuthenticated !== previous.isAuthenticated
-      ) {
+      if (authQueryScope(current) !== authQueryScope(previous)) {
         controllerRef.current?.abort();
         reset();
       }

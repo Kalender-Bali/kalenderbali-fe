@@ -27,8 +27,7 @@ import type {
 // ============================================================================
 
 /**
- * searchOtonan memanggil endpoint:
- *   GET /api/v1/search/otonan
+ * searchOtonan mengirim tanggal lahir melalui POST JSON dan elemen kalender melalui GET.
  *
  * Fungsi ini menangani dua skenario input:
  *  1. Berdasarkan Tanggal Lahir (Masehi + waktu lahir < 06.00 WITA)
@@ -41,24 +40,23 @@ import type {
  * @returns Promise berisi OtonanResponseData (input yang dinormalisasi, hasil[], dan penjelasan)
  */
 export async function searchOtonan(params: OtonanSearchParams): Promise<OtonanResponseData> {
-  // Susun query parameters bersih (eliminasi nilai undefined / string kosong)
-  const queryParams: Record<string, string | number | boolean | undefined> = {
-    tipe_pencarian: params.tipe_pencarian,
-    tahun_target: params.tahun_target,
-  };
-
-  if (params.tipe_pencarian === 'tanggal_lahir') {
-    queryParams.tanggal_lahir = params.tanggal_lahir;
-    queryParams.sebelum_jam_6 = Boolean(params.sebelum_jam_6);
-  } else if (params.tipe_pencarian === 'elemen_kalender') {
-    queryParams.saptawara_id = params.saptawara_id;
-    queryParams.pancawara_id = params.pancawara_id;
-    queryParams.wuku_id = params.wuku_id;
-  }
-
-  const response = await apiClient.get<OtonanAPIEnvelope>('/search/otonan', {
-    params: queryParams,
-  });
+  const { tipe_pencarian, tahun_target } = params;
+  const response = tipe_pencarian === 'tanggal_lahir'
+    ? await apiClient.post<OtonanAPIEnvelope>('/search/otonan', {
+        tipe_pencarian,
+        tahun_target,
+        tanggal_lahir: params.tanggal_lahir,
+        sebelum_jam_6: Boolean(params.sebelum_jam_6),
+      })
+    : await apiClient.get<OtonanAPIEnvelope>('/search/otonan', {
+        params: {
+          tipe_pencarian,
+          tahun_target,
+          saptawara_id: params.saptawara_id,
+          pancawara_id: params.pancawara_id,
+          wuku_id: params.wuku_id,
+        },
+      });
 
   // Validasi apakah respons backend menyertakan data
   if (!response.data || !response.data.data) {

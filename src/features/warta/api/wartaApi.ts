@@ -189,8 +189,8 @@ export async function fetchMyArticles(params?: WartaFilterParams): Promise<Artic
  * @param id - ID artikel yang ingin diambil
  * @returns Objek artikel warta tunggal
  */
-export async function fetchArticleDetail(id: number | string): Promise<ArticleBackendItem> {
-  const response = await apiClient.get<ArticleDetailResponse>(`/articles/${id}`);
+export async function fetchArticleDetail(id: number | string, signal?: AbortSignal): Promise<ArticleBackendItem> {
+  const response = await apiClient.get<ArticleDetailResponse>(`/articles/${id}`, { signal });
   return apiObject<ArticleBackendItem>(response.data?.data);
 }
 

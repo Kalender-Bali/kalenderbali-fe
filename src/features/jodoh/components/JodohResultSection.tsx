@@ -9,7 +9,7 @@ import {
 import { AppDialog } from '@/components/ui/AppDialog';
 import { DataSkeleton } from '@/components/ui/DataSkeleton';
 import type { JodohData } from '../types/jodoh.types';
-import { buildJodohShareCard, jodohShareStyle } from '../utils/jodohShareCard';
+import { buildJodohClipboardSummary, buildJodohShareCard, jodohShareStyle } from '../utils/jodohShareCard';
 
 const ShareCardDialog = lazy(() => import('@/features/share-card/components/ShareCardDialog'));
 const shareTitle = 'Bagikan Tenung Tripramana';
@@ -73,19 +73,7 @@ export const JodohResultSection: React.FC<JodohResultSectionProps> = ({
   // -------------------------------------------------------------------------
   const handleCopySummary = async () => {
     try {
-      const summaryText = `Tenung Tripramana · Kalender Bali
-Pasangan: ${diri.nama} & ${pasangan.nama}
-
-• ${diri.nama}: ${diri.weton} (Neptu ${diri.neptu}, Urip Sadwara ${diri.urip_sadwara})
-• ${pasangan.nama}: ${pasangan.weton} (Neptu ${pasangan.neptu}, Urip Sadwara ${pasangan.urip_sadwara})
-
-${tripramana.keterangan}
-Jumlah gabungan: ${total}
-${remainderLabel}
-
-Cek selengkapnya di: ${window.location.href}`;
-
-      await navigator.clipboard.writeText(summaryText);
+      await navigator.clipboard.writeText(buildJodohClipboardSummary(result, window.location));
       setIsCopied(true);
       setTimeout(() => setIsCopied(false), 2500);
     } catch {

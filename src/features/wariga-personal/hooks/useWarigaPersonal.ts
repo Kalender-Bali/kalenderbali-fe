@@ -1,5 +1,5 @@
-import { useState, useMemo, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { startTransition, useState, useMemo, useCallback } from 'react';
+import { usePrivateSearchParams } from '@/lib/usePrivateSearchParams';
 import { useReadQuery } from '@/lib/useReadQuery';
 import { useAuthQueryScope } from '@/stores/useAuthStore';
 import {
@@ -14,13 +14,22 @@ import type {
 } from '../types/warigaPersonal.types';
 import { getTodayWITA } from '@/features/kalender/utils/calendarUtils';
 
+const PRIVATE_KEYS = ['tgl_lahir', 'sebelum_jam_6'] as const;
+
+function readLegacyInput(params: URLSearchParams) {
+  return {
+    birthDate: params.get('tgl_lahir') ?? '',
+    beforeSix: params.get('sebelum_jam_6') === 'true',
+  };
+}
+
 /**
  * ============================================================================
  * CUSTOM HOOK: useWarigaPersonal
  * ============================================================================
  * Hook orkestrator terpusat untuk mengelola fitur Wariga Personal:
  *  1. Server State via TanStack Query (staleTime 30 menit, RAM cache 24 jam).
- *  2. URL-as-State Synchronization (tgl_lahir, sebelum_jam_6, bulan, tahun).
+ *  2. Data kelahiran disimpan dalam memori halaman, bulan dan tahun kalender di URL.
  *  3. Client-Side Instant Filtering (Semua, Guru, Ratu, Lara, Pati, Baik, Buruk).
  *  4. Navigasi Bulan Reaktif (< Prev, Next >, Reset Today).
  *  5. State Pengendali Dialog Modal (Wariga Tanggal Lahir, Dewasa Tanggal Lahir, Detail Tanggal).
@@ -28,7 +37,7 @@ import { getTodayWITA } from '@/features/kalender/utils/calendarUtils';
  */
 export function useWarigaPersonal() {
   const authScope = useAuthQueryScope();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [input, setInput, searchParams, setSearchParams] = usePrivateSearchParams(PRIVATE_KEYS, readLegacyInput);
 
   // -------------------------------------------------------------------------
   // BLOK 1: RESOLUSI PARAMETER AWAL DARI URL & DEFAULT HARI INI (WITA)
@@ -38,9 +47,7 @@ export function useWarigaPersonal() {
   const defaultYear = parseInt(currentYearStr, 10);
   const defaultMonth = parseInt(currentMonthStr, 10);
 
-  // Baca parameter aktif dari URL query string (URL-as-State pattern)
-  const queryTglLahir = searchParams.get('tgl_lahir') || '';
-  const querySebelumJam6 = searchParams.get('sebelum_jam_6') === 'true';
+  const { birthDate: queryTglLahir, beforeSix: querySebelumJam6 } = input;
   const queryBulan = parseInt(searchParams.get('bulan') || '', 10) || defaultMonth;
   const queryTahun = parseInt(searchParams.get('tahun') || '', 10) || defaultYear;
 
@@ -149,7 +156,7 @@ export function useWarigaPersonal() {
   // BLOK 6: SINKRONISASI AKSI PENGGUNA KE URL QUERY PARAMS
   // -------------------------------------------------------------------------
   /**
-   * Mengirimkan pencarian baru dari form input ke URL
+   * Mengirimkan pencarian baru dan membuka bulan target di kalender.
    */
   const handleSubmitSearch = useCallback(
     (
@@ -159,13 +166,14 @@ export function useWarigaPersonal() {
       tahunTarget: number
     ) => {
       const nextParams = new URLSearchParams(searchParams);
-      nextParams.set('tgl_lahir', birthDate);
-      nextParams.set('sebelum_jam_6', String(sebelumJam6));
       nextParams.set('bulan', String(bulanTarget));
       nextParams.set('tahun', String(tahunTarget));
-      setSearchParams(nextParams);
+      startTransition(() => {
+        setInput({ birthDate, beforeSix: sebelumJam6 });
+        setSearchParams(nextParams);
+      });
     },
-    [searchParams, setSearchParams]
+    [searchParams, setInput, setSearchParams]
   );
 
   /**
@@ -235,7 +243,7 @@ export function useWarigaPersonal() {
   // BLOK 8: RETURN API SURFACE LENGKAP & BERSIH
   // -------------------------------------------------------------------------
   return {
-    // Parameter URL aktif
+    // Parameter pencarian aktif
     queryTglLahir,
     calendarBirthDate,
     querySebelumJam6,

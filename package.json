@@ -13,13 +13,13 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.104.5",
-    "axios": "^1.20.0",
+    "axios": "^1.21.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.61.0",
     "motion": "^14.11.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.4",
+    "react-router-dom": "^7.18.5",
     "tailwind-merge": "^3.7.0",
     "zustand": "^5.0.15"
   },
@@ -39,6 +39,6 @@
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.2",
-    "vite": "^8.3.4"
+    "vite": "^8.3.7"
   }
 }

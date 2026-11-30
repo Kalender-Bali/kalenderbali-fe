@@ -11,6 +11,25 @@ export const jodohShareStyle: CardStyle = {
   background: { kind: 'none' },
 };
 
+export function buildJodohClipboardSummary({ diri, pasangan, tripramana }: JodohData, location: Pick<Location, 'origin'>) {
+  const total = diri.neptu + diri.urip_sadwara + pasangan.neptu + pasangan.urip_sadwara;
+  const remainderLabel = tripramana.sisa === tripramana.siklus
+    ? `Sisa 0 → kondisi ${tripramana.siklus}`
+    : `Sisa pembagian ${tripramana.siklus}: ${tripramana.sisa}`;
+
+  return `Tenung Tripramana · Kalender Bali
+Pasangan: ${diri.nama} & ${pasangan.nama}
+
+• ${diri.nama}: ${diri.weton} (Neptu ${diri.neptu}, Urip Sadwara ${diri.urip_sadwara})
+• ${pasangan.nama}: ${pasangan.weton} (Neptu ${pasangan.neptu}, Urip Sadwara ${pasangan.urip_sadwara})
+
+${tripramana.keterangan}
+Jumlah gabungan: ${total}
+${remainderLabel}
+
+Cek selengkapnya di: ${location.origin}/jodoh`;
+}
+
 // Versi teks menambah detail wewaran dari API tanpa menyertakan tanggal lahir.
 function formatPersonDetails({ nama, weton, neptu, sadwara, urip_sadwara }: JodohPersonResult) {
   const sadwaraName = sadwara?.trim();

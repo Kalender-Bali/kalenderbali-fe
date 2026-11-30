@@ -46,6 +46,7 @@ export const WartaDetailModal: React.FC<WartaDetailModalProps> = ({
   const { showAlert } = useAlertStore();
   const [imgError, setImgError] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   // Kunci scroll halaman latar belakang dan pasang listener tombol ESC saat modal aktif
   useEffect(() => {
@@ -103,9 +104,6 @@ export const WartaDetailModal: React.FC<WartaDetailModalProps> = ({
       showAlert('Gagal menyalin tautan warta.');
     }
   };
-
-  // Handler konfirmasi penghapusan warta
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const handleDeleteConfirm = () => {
     setShowDeleteConfirm(true);

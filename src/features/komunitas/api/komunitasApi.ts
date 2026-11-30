@@ -5,7 +5,8 @@ import type {
   KomunitasDetail, KomunitasFilters, KomunitasManager, KomunitasMember, KomunitasPageData,
   KomunitasPayload, KomunitasRegions, KomunitasStatus, KomunitasSummary, KomunitasTab, GeoOption,
 } from '../types/komunitas.types';
-import { positiveId, safeHttpUrl } from '../utils/komunitasUtils';
+import { positiveId } from '../utils/komunitasUtils';
+import { safeHttpUrl } from '@/lib/safeNavigation';
 
 /** Kas memakai fungsi HTTP resmi yang sama; tidak ada request keuangan duplikat. */
 export {
@@ -87,14 +88,15 @@ export async function fetchCommunity(idValue: number, signal?: AbortSignal): Pro
 
 /** Whitelist payload mengunci tipe dan mencegah status/pengelola/odalan dikirim oleh form. */
 export function communityPayload(input: KomunitasPayload): KomunitasPayload {
-  if (!input.name.trim() || !input.phone.trim() || !input.address.trim() || !safeHttpUrl(input.location_url)) throw new Error('Lengkapi nama, telepon, alamat, dan URL peta HTTP/HTTPS.');
+  const locationUrl = safeHttpUrl(input.location_url);
+  if (!input.name.trim() || !input.phone.trim() || !input.address.trim() || !locationUrl) throw new Error('Lengkapi nama, telepon, alamat, dan URL peta HTTP/HTTPS.');
   const coordinate = (value: number | undefined, bound: number) => {
     if (value !== undefined && (!Number.isFinite(value) || Math.abs(value) > bound)) throw new Error('Koordinat tidak valid.');
     return value;
   };
   return { name: input.name.trim(), type: COMMUNITY_TYPE, phone: input.phone.trim(), address: input.address.trim(),
     country_id: id(input.country_id), ...(input.province_id ? { province_id: id(input.province_id) } : {}), ...(input.city_id ? { city_id: id(input.city_id) } : {}),
-    location_url: input.location_url.trim(), latitude: coordinate(input.latitude, 90), longitude: coordinate(input.longitude, 180) };
+    location_url: locationUrl, latitude: coordinate(input.latitude, 90), longitude: coordinate(input.longitude, 180) };
 }
 export async function saveCommunity(input: KomunitasPayload, communityId?: number) {
   const payload = communityPayload(input);

@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { formatFullIndoDate, getIndoMonthName, getTodayWITA } from '@/features/kalender/utils/calendarUtils';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { authQueryScope, useAuthStore } from '@/stores/useAuthStore';
 import { PengingatDewasaResultDialog } from '@/features/pengingat/components/PengingatDewasaResultDialog';
 import { dewasaCandidates } from '@/features/pengingat/utils/pengingatSources';
 import { CustomCriteriaEditor } from '../components/CustomCriteriaEditor';
@@ -101,7 +101,7 @@ export default function MengaturDewasaPage() {
 
   // Detail dan snapshot hasil juga dibersihkan ketika sesi berubah atau logout.
   useEffect(() => useAuthStore.subscribe((current, previous) => {
-    if (current.user?.id !== previous.user?.id || current.token !== previous.token || current.isAuthenticated !== previous.isAuthenticated) {
+    if (authQueryScope(current) !== authQueryScope(previous)) {
       setSelectedResult(null);
       setReminderOpen(false);
       setSubmittedCriteria(null);

@@ -57,8 +57,8 @@ export async function fetchPuraList(params?: PuraFilterParams): Promise<PuraBack
  * fetchPuraDetail mengambil data lengkap satu pura tertentu:
  * GET /api/v1/puras/:id
  */
-export async function fetchPuraDetail(id: number | string): Promise<PuraBackendItem | null> {
-  const response = await apiClient.get(`/puras/${id}`);
+export async function fetchPuraDetail(id: number | string, signal?: AbortSignal): Promise<PuraBackendItem | null> {
+  const response = await apiClient.get(`/puras/${id}`, { signal });
   const profile = apiObject<PuraBackendItem>(response.data?.data);
   if (isCommunityType(profile.type || '')) throw new Error('Profil Suka Duka tersedia pada menu Komunitas.');
   return profile;
@@ -72,8 +72,8 @@ export async function fetchPuraDetail(id: number | string): Promise<PuraBackendI
  * fetchPuraPiodalans mengambil jadwal upacara piodalan untuk pura tertentu:
  * GET /api/v1/puras/:id/piodalans
  */
-export async function fetchPuraPiodalans(puraId: number | string): Promise<PuraPiodalanRecord[]> {
-  const response = await apiClient.get(`/puras/${puraId}/piodalans`);
+export async function fetchPuraPiodalans(puraId: number | string, signal?: AbortSignal): Promise<PuraPiodalanRecord[]> {
+  const response = await apiClient.get(`/puras/${puraId}/piodalans`, { signal });
   const data = apiArray<Record<string, unknown>>(response.data?.data);
   return data.map((item: Record<string, unknown>) => ({
     ...item,
@@ -129,8 +129,8 @@ export async function fetchPuraAcaras(puraId: number | string): Promise<PuraAcar
  * fetchPiodalanAcaras mengambil susunan tahapan acara piodalan (Melasti, Puncak, Nyineb):
  * GET /api/v1/piodalans/:id/acaras
  */
-export async function fetchPiodalanAcaras(piodalanId: number | string): Promise<PuraAcaraItem[]> {
-  const response = await apiClient.get(`/piodalans/${piodalanId}/acaras`);
+export async function fetchPiodalanAcaras(piodalanId: number | string, signal?: AbortSignal): Promise<PuraAcaraItem[]> {
+  const response = await apiClient.get(`/piodalans/${piodalanId}/acaras`, { signal });
   const data = apiArray<Record<string, unknown>>(response.data?.data);
   return data.map((item: Record<string, unknown>) => ({
     ...item,

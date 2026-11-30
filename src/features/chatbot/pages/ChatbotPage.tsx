@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bot, Check, MessageCircle, Pencil, Plus, Send, Square, Trash2, Wrench, X } from 'lucide-react';
 import { AppDialog } from '@/components/ui/AppDialog';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { hasActivePremium } from '@/lib/subscription';
+import { authQueryScope, syncAuthSession, useAuthStore } from '@/stores/useAuthStore';
 import { chatApi, sendChat } from '../api/chatApi';
 import type { ChatMessage, ChatQuota, ChatRoom } from '../api/chatApi';
 import { ChatError } from '../api/stream';
@@ -25,18 +26,20 @@ function roomLabel(room: ChatRoom) {
 }
 
 export default function ChatbotPage() {
-  const { user, isAuthenticated } = useAuthStore();
+  const session = useAuthStore();
+  const { user, isAuthenticated } = session;
+  const scope = authQueryScope(session);
   return <div className="space-y-4 pb-2">
     <header className="space-y-1">
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-slate-400"><span>Wargabali</span><span>/</span><span>Layanan</span><span>/</span><span className="font-bold text-teal-700">Asisten Kalender Bali</span></nav>
       <h1 className="text-2xl font-extrabold tracking-tight text-[#0f172a] sm:text-3xl lg:text-4xl">Asisten Kalender Bali</h1>
       <p className="max-w-2xl text-xs font-medium leading-relaxed text-slate-500 sm:text-sm">Tanyakan istilah dan keterangan yang tersedia di Kalender Bali dengan bahasa sehari-hari.</p>
     </header>
-    {!isAuthenticated || !user ? <section className="rounded-2xl border border-slate-200/90 bg-white p-7 text-center shadow-xs"><Bot className="mx-auto text-teal-600" size={32} /><h2 className="mt-3 text-lg font-extrabold text-slate-900">Masuk untuk menggunakan asisten</h2><p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">Asisten tersedia untuk pengguna premium aktif dan administrator.</p><Link className={`${primary} mt-5`} to="/login" state={{ from: { pathname: '/chatbot' } }}>Masuk ke akun</Link></section> : <ChatSession key={user.id} premiumExpiresAt={user.premiumExpiresAt} isAdmin={user.role.trim().toLowerCase() === 'admin'} />}
+    {!isAuthenticated || !user ? <section className="rounded-2xl border border-slate-200/90 bg-white p-7 text-center shadow-xs"><Bot className="mx-auto text-teal-600" size={32} /><h2 className="mt-3 text-lg font-extrabold text-slate-900">Masuk untuk menggunakan asisten</h2><p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">Asisten tersedia untuk pengguna premium aktif dan administrator.</p><Link className={`${primary} mt-5`} to="/login" state={{ from: { pathname: '/chatbot' } }}>Masuk ke akun</Link></section> : <ChatSession key={scope} scope={scope} premiumExpiresAt={user.premiumExpiresAt} isAdmin={user.role.trim().toLowerCase() === 'admin'} />}
   </div>;
 }
 
-function ChatSession({ premiumExpiresAt, isAdmin }: { premiumExpiresAt?: string | null; isAdmin: boolean }) {
+function ChatSession({ scope, premiumExpiresAt, isAdmin }: { scope: string; premiumExpiresAt?: string | null; isAdmin: boolean }) {
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [room, setRoom] = useState<number | null>(null);
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
@@ -68,12 +71,13 @@ function ChatSession({ premiumExpiresAt, isAdmin }: { premiumExpiresAt?: string 
   const lastMessage = messages.at(-1);
   const requiresChoice = lastMessage?.role === 'assistant' && lastMessage.clarification_yes_no === true && lastMessage.id !== dismissedChoiceId;
   const visibleMessages = pendingChoice ? [...messages, pendingChoice] : messages;
+  const isCurrentScope = () => authQueryScope(syncAuthSession()) === scope;
 
   useEffect(() => {
     if (typeof messagesEndRef.current?.scrollIntoView === 'function') {
       messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [visibleMessages, busy, status]);
+  }, [messages, pendingChoice, busy, status]);
 
   // Batalkan permintaan dan abaikan respons lama saat akun atau halaman berubah.
   useEffect(() => {
@@ -100,13 +104,14 @@ function ChatSession({ premiumExpiresAt, isAdmin }: { premiumExpiresAt?: string 
   }, [quota]);
 
   async function refresh() {
+    if (!isCurrentScope()) return;
     setLoading(true); setError(''); setErrorCode('');
     try { const [items, balance] = await Promise.all([chatApi.rooms(), chatApi.quota()]); if (active.current) { setRooms(items); setQuota(balance); } }
     catch (cause) { if (active.current) { setQuota(null); setError(messageText(cause)); } }
     finally { if (active.current) setLoading(false); }
   }
   async function openRoom(id: number) {
-    if (busy) return;
+    if (busy || !isCurrentScope()) return;
     const version = ++loadVersion.current;
     setRoom(id); setMessages([]); setPendingChoice(null); setRoomLoading(true); setError(''); setErrorCode('');
     try {
@@ -128,7 +133,7 @@ function ChatSession({ premiumExpiresAt, isAdmin }: { premiumExpiresAt?: string 
     if (!deleting) setDeleteTarget(null);
   }
   async function removeRoom() {
-    if (!deleteTarget || deleting || busy || roomLoading) return;
+    if (!deleteTarget || deleting || busy || roomLoading || !isCurrentScope()) return;
     const { item } = deleteTarget;
     setDeleting(true);
     setDeleteError('');
@@ -155,7 +160,7 @@ function ChatSession({ premiumExpiresAt, isAdmin }: { premiumExpiresAt?: string 
   }
   async function saveRename(id: number) {
     const trimmed = editTitle.trim();
-    if (!trimmed) return;
+    if (!trimmed || !isCurrentScope()) return;
     setRenaming(true);
     try {
       const updated = await chatApi.renameRoom(id, trimmed);
@@ -173,6 +178,8 @@ function ChatSession({ premiumExpiresAt, isAdmin }: { premiumExpiresAt?: string 
   async function submit(value: string) {
     const message = value.trim();
     if (!message || sending.current || disabled) return;
+    if (!isCurrentScope() || (!isAdmin && premiumExpiresAt && Number.isFinite(Date.parse(premiumExpiresAt))
+      && !hasActivePremium({ isPremium: true, premiumExpiresAt }))) return;
 	// Kunci segera agar dua klik cepat tidak membuat dua permintaan berbayar.
 	sending.current = true;
     setBusy(true); setError(''); setErrorCode(''); setStatus('Memahami pertanyaan Anda…'); setDraft('');
@@ -182,7 +189,7 @@ function ChatSession({ premiumExpiresAt, isAdmin }: { premiumExpiresAt?: string 
     try {
       if (selected === null) {
         const created = await chatApi.createRoom();
-        if (!active.current || abort.signal.aborted) { if (active.current) setDraft(message); return; }
+        if (!active.current || !isCurrentScope() || abort.signal.aborted) { if (active.current) setDraft(message); return; }
         selected = created.id; setRoom(selected); setRooms(previous => [created, ...previous]);
       }
       const operation = crypto.randomUUID();

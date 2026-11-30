@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useReadQuery } from '@/lib/useReadQuery';
+import { safeHttpUrl } from '@/lib/safeNavigation';
 import { useNavigate } from 'react-router-dom';
 import { premiumApi } from '../api/premiumApi';
-import { useAuthStore, useAuthQueryScope } from '@/stores/useAuthStore';
+import { syncAuthSession, useAuthStore, useAuthQueryScope } from '@/stores/useAuthStore';
 import { authService } from '@/features/auth/services/authService';
 import { useAlertStore } from '@/stores/useAlertStore';
 import type { SubscriptionProduct } from '../types/premium.types';
+
+// Backend Go memilih lingkungan Midtrans; keduanya memakai origin HTTPS yang tetap.
+const midtransOrigins = ['https://app.midtrans.com', 'https://app.sandbox.midtrans.com'];
 
 /**
  * ==============================================================================
@@ -19,12 +23,12 @@ import type { SubscriptionProduct } from '../types/premium.types';
 export function usePremium() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user, isAuthenticated } = useAuthStore();
+  const { user, isAuthenticated, sessionId } = useAuthStore();
   const authScope = useAuthQueryScope();
   const { showAlert } = useAlertStore();
 
   // State proses checkout agar tombol memiliki feedback loading
-  const [processingProductId, setProcessingProductId] = useState<string | null>(null);
+  const [processing, setProcessing] = useState<{ sessionId: string; productId: string } | null>(null);
 
   // State untuk mengontrol visibilitas dialog modal riwayat transaksi
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState<boolean>(false);
@@ -67,17 +71,21 @@ export function usePremium() {
   // ============================================================================
   const handleCheckout = async (product: SubscriptionProduct) => {
     // 1. Cek autentikasi: Jika belum login, alihkan ke halaman login
-    if (!isAuthenticated || !user) {
+    const session = syncAuthSession();
+    if (!session.isAuthenticated || !session.user || !session.sessionId) {
       showAlert('Silakan masuk ke akun Anda terlebih dahulu untuk berlangganan.');
       navigate('/login', { state: { from: '/premium' } });
       return;
     }
 
-    setProcessingProductId(product.product_id);
+    const pending = { sessionId: session.sessionId, productId: product.product_id };
+    const isCurrentSession = () => syncAuthSession().sessionId === pending.sessionId;
+    setProcessing(pending);
 
     try {
       // 2. Minta pembuatan order & token snap resmi dari backend Go
       const order = await premiumApi.createMidtransOrder(product.product_id);
+      if (!isCurrentSession()) return;
 
       // 3. Verifikasi ketersediaan Midtrans Snap SDK di window
       const snap = (window as unknown as { snap?: { pay: (token: string, options: Record<string, unknown>) => void } }).snap;
@@ -86,41 +94,44 @@ export function usePremium() {
         // ALUR A: Buka popup interaktif Midtrans Snap di layar
         snap.pay(order.token, {
           onSuccess: async () => {
+            if (!isCurrentSession()) return;
+            let message: string;
             try {
               const current = await authService.syncUserSubscription();
-              showAlert(current?.isPremium ? `Paket ${product.name} sudah aktif.` : 'Pembayaran diterima. Aktivasi langganan masih diproses.');
+              message = current?.isPremium ? `Paket ${product.name} sudah aktif.` : 'Pembayaran diterima. Aktivasi langganan masih diproses.';
             } catch {
-              showAlert('Pembayaran diterima, tetapi status langganan belum berhasil diperiksa. Silakan coba lagi di halaman Premium.');
-            } finally {
-              queryClient.invalidateQueries({ queryKey: ['subscription'] });
+              message = 'Pembayaran diterima, tetapi status langganan belum berhasil diperiksa. Silakan coba lagi di halaman Premium.';
             }
+            if (!isCurrentSession()) return;
+            showAlert(message);
+            void queryClient.invalidateQueries({ queryKey: ['subscription'] });
           },
           onPending: () => {
-            queryClient.invalidateQueries({ queryKey: ['subscription'] });
+            if (!isCurrentSession()) return;
+            void queryClient.invalidateQueries({ queryKey: ['subscription'] });
             showAlert('Pesanan Anda sedang menunggu penyelesaian pembayaran.');
           },
           onError: () => {
-            showAlert('Pembayaran gagal atau dibatalkan. Silakan coba kembali.');
+            if (isCurrentSession()) showAlert('Pembayaran gagal atau dibatalkan. Silakan coba kembali.');
           },
           onClose: () => {
             // Popup ditutup oleh pengguna
           },
         });
-      } else if (order.redirect_url) {
-        // ALUR B (FALLBACK ANTI-GAGAL): Jika Snap popup terblokir ad-blocker,
-        // buka tautan redirect resmi Midtrans yang dikirim server Go
-        window.location.href = order.redirect_url;
       } else {
-        throw new Error('Tautan pembayaran tidak tersedia.');
+        const redirectUrl = safeHttpUrl(order.redirect_url, midtransOrigins);
+        if (!redirectUrl) throw new Error('Tautan pembayaran tidak tersedia.');
+        window.location.href = redirectUrl;
       }
     } catch (err: unknown) {
+      if (!isCurrentSession()) return;
       const errorMsg =
         err instanceof Error
           ? err.message
           : 'Terjadi kesalahan saat memproses pesanan pembayaran.';
       showAlert(errorMsg);
     } finally {
-      setProcessingProductId(null);
+      setProcessing(current => current === pending ? null : current);
     }
   };
 
@@ -141,7 +152,7 @@ export function usePremium() {
     historyError: purchasesHistoryQuery.isError ? purchasesHistoryQuery.error : null,
     refetchHistory: purchasesHistoryQuery.refetch,
 
-    processingProductId,
+    processingProductId: processing && processing.sessionId === sessionId ? processing.productId : null,
     handleCheckout,
 
     isHistoryModalOpen,

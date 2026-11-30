@@ -23,7 +23,7 @@ import { RamalanSifatResultSectionSkeleton } from '../components/RamalanSifatSke
  *  5. Navigasi Cepat (Scroll-to-Form) saat tombol "Ubah" pada hasil diklik.
  *
  * Menerapkan Standar AGENTS.md & fe_strategy.md:
- *  - URL-as-State synchronization (?birth_date=YYYY-MM-DD&time=before_06)
+ *  - Data kelahiran disimpan dalam memori halaman.
  *  - Zero layout shift (CLS = 0)
  * ============================================================================
  */

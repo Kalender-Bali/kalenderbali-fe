@@ -12,6 +12,7 @@ import {
   Globe,
   Info,
 } from 'lucide-react';
+import { safeHttpUrl, telephoneHref } from '@/lib/safeNavigation';
 import type { PuraBackendItem } from '../types/kelolaPura.types';
 import {
   getPuraTypeBadgeStyle,
@@ -98,6 +99,8 @@ export const PuraDetailModal: React.FC<PuraDetailModalProps> = ({
   const hasPiodalan = Boolean(pura.wuku || pura.sasih || pura.purnama_tilem);
   const benchmarkDisplay = getPuraBenchmarkDisplay(pura);
   const benchmarkStyle = getPuraBenchmarkBadgeStyle(pura);
+  const phoneHref = telephoneHref(pura.phone);
+  const mapHref = safeHttpUrl(pura.location_url);
 
   return createPortal(
     <div
@@ -210,33 +213,37 @@ export const PuraDetailModal: React.FC<PuraDetailModalProps> = ({
               {/* Kontak Telepon Penanggung Jawab */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs border-t border-slate-200/60 pt-2.5">
                 <span className="text-slate-500 font-medium">Nomor Telepon Kontak:</span>
-                {pura.phone ? (
+                {phoneHref ? (
                   <a
-                    href={`tel:${pura.phone}`}
+                    href={phoneHref}
                     className="inline-flex items-center gap-1.5 text-teal-700 hover:text-teal-800 font-semibold"
                   >
                     <Phone className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{pura.phone}</span>
                   </a>
                 ) : (
-                  <span className="text-slate-400 font-medium">Belum tersedia</span>
+                  <span className="text-slate-400 font-medium">{pura.phone || 'Belum tersedia'}</span>
                 )}
               </div>
 
-              {/* Tautan Lokasi Peta Google Maps */}
+              {/* Tautan Lokasi Peta */}
               {pura.location_url && (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-slate-200/60 pt-3">
                   <span className="text-slate-500 font-medium text-xs">Peta Digital:</span>
-                  <a
-                    href={pura.location_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-teal-800 border border-teal-200 hover:bg-teal-50 transition-colors shadow-2xs"
-                  >
-                    <Globe className="w-3.5 h-3.5 text-[#0e9f90]" aria-hidden="true" />
-                    <span>Buka Titik di Google Maps</span>
-                    <ExternalLink className="w-3 h-3 text-slate-400" aria-hidden="true" />
-                  </a>
+                  {mapHref ? (
+                    <a
+                      href={mapHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-teal-800 border border-teal-200 hover:bg-teal-50 transition-colors shadow-2xs"
+                    >
+                      <Globe className="w-3.5 h-3.5 text-[#0e9f90]" aria-hidden="true" />
+                      <span>Buka di Peta</span>
+                      <ExternalLink className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <span className="text-xs text-slate-500">Tautan peta tidak tersedia</span>
+                  )}
                 </div>
               )}
             </div>

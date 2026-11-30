@@ -362,9 +362,10 @@ export default function Navbar({ sidebarToggleRef }: { sidebarToggleRef: React.R
                     <button
                       type="button"
                       onClick={() => {
-                        authService.logout().catch(() => {});
+                        void authService.logout().then((revoked) => useAlertStore.getState().showAlert(
+                          revoked ? 'Berhasil logout!' : 'Sesi lokal berakhir. Server belum mengonfirmasi logout.',
+                        ));
                         setShowUserMenu(false);
-                        useAlertStore.getState().showAlert('Berhasil logout!');
                       }}
                       className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer [touch-action:manipulation]"
                     >

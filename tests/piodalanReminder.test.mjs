@@ -19,6 +19,7 @@ const { PengingatPiodalanResultDialog } = await server.ssrLoadModule('/src/featu
 const { PiodalanResultList } = await server.ssrLoadModule('/src/features/piodalan/components/PiodalanResultList.tsx');
 const { PiodalanSearchForm } = await server.ssrLoadModule('/src/features/piodalan/components/PiodalanSearchForm.tsx');
 const { PiodalanDetailModal } = await server.ssrLoadModule('/src/features/piodalan/components/PiodalanDetailModal.tsx');
+const { PuraDetailModal } = await server.ssrLoadModule('/src/features/kelola-pura/components/PuraDetailModal.tsx');
 const { PiodalanPuraListModal } = await server.ssrLoadModule('/src/features/piodalan/components/PiodalanPuraListModal.tsx');
 const { fetchPiodalanResultCandidate } = await server.ssrLoadModule('/src/features/pengingat/api/pengingatPiodalanSource.ts');
 const { privateCalendarCandidates, piodalanCandidates } = await server.ssrLoadModule('/src/features/pengingat/utils/pengingatSources.ts');
@@ -254,4 +255,26 @@ test('kartu hasil hanya menyediakan List Pura dan Detail Tanggal; pengingat ters
       assert.equal(button.includes('disabled=""'), schedule === past);
     } finally { client.clear(); }
   }
+});
+
+
+test('Pura and Piodalan render sanitized map links and plain text for invalid records', () => {
+  const client = queryClient();
+  const renderPura = pura => renderToStaticMarkup(React.createElement(PuraDetailModal, { isOpen: true, pura, onClose() {}, onViewPiodalan() {}, onViewKeuangan() {} }));
+  const renderPiodalan = pura => renderToStaticMarkup(React.createElement(QueryClientProvider, { client }, React.createElement(PiodalanPuraListModal, {
+    isOpen: true, dayGroup: { ...group, puras: [pura] }, initialSelectedPuraId: pura.id, onClose() {},
+  })));
+  try {
+    const valid = { ...profile, phone: '+62 (361) 123-456', location_url: 'HTTP://MAPS.EXAMPLE.TEST/a b' };
+    const invalid = { ...profile, phone: '08123;ext=45', location_url: 'https://profile@maps.example.test/a' };
+    for (const renderMap of [renderPura, renderPiodalan]) {
+      assert.match(renderMap(valid), /href="http:\/\/maps.example.test\/a%20b"/);
+      const rejectedMap = renderMap(invalid);
+      assert.match(rejectedMap, /Tautan peta tidak tersedia/);
+      assert.doesNotMatch(rejectedMap, /href="https:\/\/profile@maps.example.test/);
+    }
+    assert.match(renderPura(valid), /href="tel:\+62361123456"/);
+    assert.match(renderPura(invalid), /08123;ext=45/);
+    assert.doesNotMatch(renderPura(invalid), /href="tel:/);
+  } finally { client.clear(); }
 });

@@ -28,7 +28,7 @@ import {
   AlertCircle,
   RefreshCw,
 } from 'lucide-react';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
 import { useAlertStore } from '@/stores/useAlertStore';
 import {
   useWartaDetail,
@@ -41,6 +41,11 @@ import type { UpdateArticlePayload } from '../types/warta.types';
 
 export default function WartaDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const scope = useAuthQueryScope();
+  return <WartaDetailSession key={JSON.stringify([scope, id])} id={id} />;
+}
+
+function WartaDetailSession({ id }: { id?: string }) {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const { showAlert } = useAlertStore();
@@ -71,14 +76,16 @@ export default function WartaDetailPage() {
   // ---------------------------------------------------------------------------
   // Mengubah judul tab browser secara dinamis agar representatif untuk pengguna
   useEffect(() => {
-    if (article?.title) {
+    if (article?.publication_status && article.publication_status !== 'Published') {
+      document.title = 'Warta · Kalender Bali';
+    } else if (article?.title) {
       document.title = `${article.title} · Warta Kalender Bali`;
     } else if (isLoading) {
       document.title = 'Memuat Warta Budaya... · Kalender Bali';
     } else {
       document.title = 'Warta Tidak Ditemukan · Kalender Bali';
     }
-  }, [article?.title, isLoading]);
+  }, [article?.publication_status, article?.title, isLoading]);
 
   // Cek otorisasi manajemen warta (hanya pemilik atau admin yang berhak edit/hapus)
   const isOwner = Boolean(user && article && String(user.id) === String(article.user_id));

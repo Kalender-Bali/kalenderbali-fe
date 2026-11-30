@@ -39,6 +39,20 @@ test('profil publik menampilkan pengelola tanpa memberi tombol edit atau moderas
   const html = render(client, '/komunitas?id=20&dialog=detail');
   assert.match(html, /Pengelola B/); assert.doesNotMatch(html, /Edit Profil|Atur Pengelola|Setujui/); client.clear();
 });
+test('profil komunitas mempertahankan peta lama dan menampilkan teks untuk tautan yang ditolak', () => {
+  const client = setup();
+  const key = ['komunitas', 'detail', 20, authQueryScope(useAuthStore.getState())];
+  try {
+    client.setQueryData(key, { ...profile, location_url: 'HTTP://MAPS.EXAMPLE.TEST/b' });
+    const valid = render(client, '/komunitas?id=20&dialog=detail');
+    assert.match(valid, /href="http:\/\/maps.example.test\/b"/);
+    assert.match(valid, /Buka di Peta/);
+    client.setQueryData(key, { ...profile, location_url: 'https://profile@maps.example.test/b' });
+    const invalid = render(client, '/komunitas?id=20&dialog=detail');
+    assert.match(invalid, /Tautan peta tidak tersedia/);
+    assert.doesNotMatch(invalid, /href="https:\/\/profile@maps.example.test/);
+  } finally { client.clear(); }
+});
 test('Member terpetakan mendapat edit profil, sedangkan Member lain tidak', () => {
   for (const [id, expected] of [['7', true], ['8', false]]) {
     const client = setup(id, 'Member'); const html = render(client, '/komunitas?id=20&dialog=detail');
@@ -56,7 +70,7 @@ test('URL edit tanpa mapping tidak membuka form profil', () => {
 });
 test('pendaftaran Member tidak mensyaratkan Premium dan tidak menampilkan field piodalan', () => {
   const client = setup('7', 'Member'), html = render(client, '/komunitas?dialog=create');
-  assert.match(html, /otomatis menjadi pengelola/); assert.match(html, /URL Google Maps/);
+  assert.match(html, /otomatis menjadi pengelola/); assert.match(html, /URL Peta/);
   assert.doesNotMatch(html, /Wuku|Sasih|Benchmark|Upgrade Premium/); client.clear();
 });
 test('buku kas menampilkan sumber terpilih dan hak CRUD hanya bagi pengelola', () => {

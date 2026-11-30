@@ -31,7 +31,7 @@ import type {
  *
  * Menerapkan Prinsip fe_strategy.md:
  *  - staleTime: 30 menit (mencegah refetch berlebih saat navigasi bolak-balik).
- *  - gcTime: 24 jam di memori RAM browser.
+ *  - Hasil berbasis tanggal lahir dilepas dari cache setelah query tidak digunakan.
  *  - Mengisi elemen wewaran hari otonan (secara budaya otonan selalu sama dengan wewaran lahir).
  *
  * @param params Objek parameter pencarian atau null jika belum ada input
@@ -57,7 +57,6 @@ export function useOtonanSearch(
         throw new Error('Parameter pencarian otonan tidak valid');
       }
 
-      // 1. Eksekusi pencarian utama ke backend Go (GET /api/v1/search/otonan)
       const data = await searchOtonan(params);
 
       // 2. Pengayaan Data Hasil (Data Enrichment)
@@ -91,7 +90,7 @@ export function useOtonanSearch(
     },
     enabled: enabled && isParamsValid,
     staleTime: 1000 * 60 * 30, // Fresh selama 30 menit
-    gcTime: 1000 * 60 * 60 * 24, // 24 jam di cache RAM browser
+    gcTime: params?.tipe_pencarian === 'tanggal_lahir' ? 0 : 1000 * 60 * 60 * 24,
 
   });
 }

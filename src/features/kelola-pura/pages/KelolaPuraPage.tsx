@@ -1,4 +1,4 @@
-import { useAuthStore } from '@/stores/useAuthStore';
+import { useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
 import { ProfileContributor } from '@/features/profile/components/ProfileContributor';
 import { PuraSubmissions } from '../components/PuraSubmissions';
 import type { PuraSubmission } from '../api/puraProfileApi';
@@ -40,6 +40,10 @@ import { QueryErrorState } from '@/components/ui/QueryErrorState';
  * ==============================================================================
  */
 export default function KelolaPuraPage() {
+  return <KelolaPuraSession key={useAuthQueryScope()} />;
+}
+
+function KelolaPuraSession() {
   const user = useAuthStore(state => state.user);
   const [showContributor, setShowContributor] = useState(false);
   const [showRegistration, setShowRegistration] = useState(false);

@@ -28,7 +28,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
 import { ProfileContributor } from '@/features/profile/components/ProfileContributor';
 import type { ArticleBackendItem, CreateArticlePayload, UpdateArticlePayload } from '../types/warta.types';
 import {
@@ -45,6 +45,10 @@ import { WartaSubmissions } from '../components/WartaSubmissions';
 const ITEMS_PER_PAGE = 12;
 
 export default function WartaPage() {
+  return <WartaSession key={useAuthQueryScope()} />;
+}
+
+function WartaSession() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, isAuthenticated } = useAuthStore();
