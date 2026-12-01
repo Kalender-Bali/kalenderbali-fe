@@ -65,30 +65,32 @@ export function useKeteranganTypes() {
       backendMap.set(item.code.toLowerCase().trim(), item);
     });
 
-    // Petakan seluruh registri kategori
-    return ALL_CATEGORY_REGISTRY.map((regItem) => {
-      const liveData = backendMap.get(regItem.code.toLowerCase());
+    // Saring kategori agar hanya menampilkan 16 kategori aktif resmi dari Backend Go
+    return ALL_CATEGORY_REGISTRY
+      .filter((regItem) => regItem.isCoreActive || backendMap.has(regItem.code.toLowerCase()))
+      .map((regItem) => {
+        const liveData = backendMap.get(regItem.code.toLowerCase());
 
-      if (liveData) {
-        // Kategori aktif: gunakan data resmi dari Backend Go
+        if (liveData) {
+          // Kategori aktif: gunakan data resmi dari Backend Go
+          return {
+            id: liveData.id,
+            code: liveData.code,
+            name: liveData.name,
+            description: liveData.description || regItem.defaultDescription,
+            isPendingBackend: false,
+          };
+        }
+
+        // Kategori fallback sebelum query selesai memuat
         return {
-          id: liveData.id,
-          code: liveData.code,
-          name: liveData.name,
-          description: liveData.description || regItem.defaultDescription,
-          isPendingBackend: false,
+          id: `pending_${regItem.code}`,
+          code: regItem.code,
+          name: regItem.name,
+          description: regItem.defaultDescription,
+          isPendingBackend: true,
         };
-      }
-
-      // Kategori pending: tampilkan kartu dengan status menunggu pengisian di backend
-      return {
-        id: `pending_${regItem.code}`,
-        code: regItem.code,
-        name: regItem.name,
-        description: regItem.defaultDescription,
-        isPendingBackend: true,
-      };
-    });
+      });
   }, [query.data]);
 
   return {

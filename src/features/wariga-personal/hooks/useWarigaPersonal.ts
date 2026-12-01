@@ -87,8 +87,8 @@ export function validateWarigaParticipants(
       return { valid: false, error: `Tanggal lahir ${label} tidak valid secara kalender.` };
     }
 
-    if (y < 1970) {
-      return { valid: false, error: `Tahun lahir ${label} minimal 1970.` };
+    if (y < 1900) {
+      return { valid: false, error: `Tahun lahir ${label} minimal 1900.` };
     }
 
     if (isoDate > todayWITA) {
@@ -96,8 +96,8 @@ export function validateWarigaParticipants(
     }
   }
 
-  if (!Number.isInteger(year) || year < 1970 || year > 2100) {
-    return { valid: false, error: 'Tahun target pencarian harus berada di antara 1970 hingga 2100.' };
+  if (!Number.isInteger(year) || year < 1900 || year > 2100) {
+    return { valid: false, error: 'Tahun target pencarian harus berada di antara 1900 hingga 2100.' };
   }
 
   return { valid: true };

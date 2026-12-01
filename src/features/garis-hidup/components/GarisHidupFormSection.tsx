@@ -216,6 +216,7 @@ export const GarisHidupFormSection: React.FC<GarisHidupFormSectionProps> = ({
                         onUpdateParticipant(index, 'tanggal_lahir', isoDate)
                       }
                       placeholder="dd/mm/yyyy"
+                      minYear={1900}
                       allowFuture={false}
                       required
                     />

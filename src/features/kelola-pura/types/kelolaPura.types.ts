@@ -277,12 +277,30 @@ export interface PuraAcaraItem {
   updated_at?: string;
 }
 
+export interface CeremonyLevelItem {
+  id: number;
+  name: string;
+  description?: string;
+}
+
+export interface PuraManagerItem {
+  user_id: number;
+  name: string;
+  email: string;
+}
+
 /**
  * Payload pengiriman data pembuatan siklus piodalan baru (Admin):
  * POST /api/v1/puras/:id/piodalans
  */
 export interface CreatePiodalanPayload {
   date: string;
+  description?: string;
+  level_id?: number | null;
+}
+
+export interface UpdatePiodalanPayload {
+  date?: string;
   description?: string;
   level_id?: number | null;
 }
@@ -294,6 +312,14 @@ export interface CreatePiodalanPayload {
 export interface CreateAcaraPayload {
   event_at: string;
   name: string;
+  level_id?: number | null;
+  pic_name?: string;
+  pic_phone?: string;
+}
+
+export interface UpdateAcaraPayload {
+  event_at?: string;
+  name?: string;
   level_id?: number | null;
   pic_name?: string;
   pic_phone?: string;

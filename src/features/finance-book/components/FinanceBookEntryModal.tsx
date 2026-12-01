@@ -101,6 +101,23 @@ export function FinanceBookEntryModal({
     return '';
   }, [txPeriod, ledger, periods]);
 
+  const chosenSubcategory = useMemo(
+    () => (entryType === 'kredit' && subcategoryId
+      ? subcategories.find((s) => String(s.id) === subcategoryId) ?? null
+      : null),
+    [entryType, subcategoryId, subcategories]
+  );
+  const isActivityLockedBySubcategory = Boolean(
+    chosenSubcategory && chosenSubcategory.activity_type !== 'unclassified'
+  );
+
+  function handleEntryTypeChange(nextType: 'debit' | 'kredit') {
+    setEntryType(nextType);
+    if (nextType === 'debit') {
+      setSubcategoryId('');
+    }
+  }
+
   function handleCategoryChange(nextCategoryId: string) {
     setCategoryId(nextCategoryId);
     setSubcategoryId('');
@@ -111,6 +128,16 @@ export function FinanceBookEntryModal({
     const chosen = subcategories.find((s) => String(s.id) === nextSubId);
     if (chosen && chosen.activity_type !== 'unclassified') {
       setActivityType(chosen.activity_type);
+      if (chosen.activity_type !== 'piodalan') {
+        setPiodalanId('');
+      }
+    }
+  }
+
+  function handleActivityTypeChange(nextActivity: string) {
+    setActivityType(nextActivity);
+    if (nextActivity !== 'piodalan') {
+      setPiodalanId('');
     }
   }
 
@@ -142,29 +169,40 @@ export function FinanceBookEntryModal({
       return;
     }
 
-    const parsedSubId = subcategoryId ? Number(subcategoryId) : null;
-    const parsedPiodalanId = scope === 'pura' && piodalanId ? Number(piodalanId) : null;
-    const resolvedActivity = (activityType || undefined) as FinanceActivityType | undefined;
+    if (periodWarning) {
+      setError(periodWarning);
+      return;
+    }
 
-    const basePayload = {
-      category_id: parsedCatId,
-      subcategory_id: parsedSubId,
-      activity_type: resolvedActivity,
-      piodalan_id: parsedPiodalanId,
-      transaction_date: transactionDate,
-      entry_type: entryType,
-      amount: parsedAmount,
-      note: note.trim(),
-    };
+    const parsedSubId = entryType === 'kredit' && subcategoryId ? Number(subcategoryId) : null;
+    const parsedPiodalanId = scope === 'pura' && activityType === 'piodalan' && piodalanId ? Number(piodalanId) : null;
 
     try {
       if (entry) {
-        await onSave(basePayload as UpdateFinanceEntryPayload, entry.id);
+        const updatePayload: UpdateFinanceEntryPayload = {
+          category_id: parsedCatId,
+          subcategory_id: parsedSubId ?? 0,
+          activity_type: (activityType || 'unclassified') as FinanceActivityType,
+          piodalan_id: parsedPiodalanId ?? 0,
+          transaction_date: transactionDate,
+          entry_type: entryType,
+          amount: parsedAmount,
+          note: note.trim(),
+        };
+        await onSave(updatePayload, entry.id);
       } else {
-        await onSave({
+        const createPayload: CreateFinanceEntryPayload = {
           pura_id: Number(puraId),
-          ...basePayload,
-        } as CreateFinanceEntryPayload);
+          category_id: parsedCatId,
+          subcategory_id: parsedSubId,
+          activity_type: (activityType || undefined) as FinanceActivityType | undefined,
+          piodalan_id: parsedPiodalanId,
+          transaction_date: transactionDate,
+          entry_type: entryType,
+          amount: parsedAmount,
+          note: note.trim(),
+        };
+        await onSave(createPayload);
       }
       onClose();
     } catch (cause) {
@@ -184,7 +222,7 @@ export function FinanceBookEntryModal({
           <button type="button" onClick={onClose} disabled={busy} className={secondaryBtn}>
             Batal
           </button>
-          <button type="submit" form="finance-book-entry-form" disabled={busy} className={primaryBtn}>
+          <button type="submit" form="finance-book-entry-form" disabled={busy || Boolean(periodWarning)} className={primaryBtn}>
             <Save size={16} aria-hidden="true" />
             {busy ? 'Menyimpan…' : entry ? 'Simpan Perubahan' : 'Simpan Transaksi'}
           </button>
@@ -200,7 +238,7 @@ export function FinanceBookEntryModal({
           <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
             <button
               type="button"
-              onClick={() => setEntryType('debit')}
+              onClick={() => handleEntryTypeChange('debit')}
               className={`h-10 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 entryType === 'debit'
                   ? 'bg-emerald-600 text-white shadow-2xs'
@@ -211,7 +249,7 @@ export function FinanceBookEntryModal({
             </button>
             <button
               type="button"
-              onClick={() => setEntryType('kredit')}
+              onClick={() => handleEntryTypeChange('kredit')}
               className={`h-10 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 entryType === 'kredit'
                   ? 'bg-rose-600 text-white shadow-2xs'
@@ -267,7 +305,7 @@ export function FinanceBookEntryModal({
           </div>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className={`grid gap-4 ${entryType === 'kredit' ? 'sm:grid-cols-2' : ''}`}>
           <div>
             <label htmlFor="entry-category" className="mb-1.5 block text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
               Kategori
@@ -292,33 +330,35 @@ export function FinanceBookEntryModal({
             </div>
           </div>
 
-          <div>
-            <label htmlFor="entry-subcategory" className="mb-1.5 block text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
-              Subkategori (Opsional)
-            </label>
-            <div className="relative">
-              <select
-                id="entry-subcategory"
-                value={subcategoryId}
-                onChange={(e) => handleSubcategoryChange(e.target.value)}
-                disabled={busy || activeSubcategoriesForCategory.length === 0}
-                className={selectCls}
-              >
-                <option value="">
-                  {activeSubcategoriesForCategory.length === 0 ? 'Tidak ada subkategori aktif' : 'Tanpa subkategori'}
-                </option>
-                {activeSubcategoriesForCategory.map((sub) => (
-                  <option key={sub.id} value={sub.id}>
-                    {sub.name}
+          {entryType === 'kredit' && (
+            <div>
+              <label htmlFor="entry-subcategory" className="mb-1.5 block text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
+                Subkategori (Opsional)
+              </label>
+              <div className="relative">
+                <select
+                  id="entry-subcategory"
+                  value={subcategoryId}
+                  onChange={(e) => handleSubcategoryChange(e.target.value)}
+                  disabled={busy || activeSubcategoriesForCategory.length === 0}
+                  className={selectCls}
+                >
+                  <option value="">
+                    {activeSubcategoriesForCategory.length === 0 ? 'Tidak ada subkategori aktif' : 'Tanpa subkategori'}
                   </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  {activeSubcategoriesForCategory.map((sub) => (
+                    <option key={sub.id} value={sub.id}>
+                      {sub.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
-        <div className={`grid gap-4 ${scope === 'pura' ? 'sm:grid-cols-2' : ''}`}>
+        <div className={`grid gap-4 ${scope === 'pura' && activityType === 'piodalan' ? 'sm:grid-cols-2' : ''}`}>
           <div>
             <label htmlFor="entry-activity" className="mb-1.5 block text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
               Jenis Aktivitas
@@ -327,8 +367,8 @@ export function FinanceBookEntryModal({
               <select
                 id="entry-activity"
                 value={activityType}
-                onChange={(e) => setActivityType(e.target.value)}
-                disabled={busy}
+                onChange={(e) => handleActivityTypeChange(e.target.value)}
+                disabled={busy || isActivityLockedBySubcategory}
                 className={selectCls}
               >
                 <option value="">Otomatis / Belum diklasifikasi</option>
@@ -340,9 +380,14 @@ export function FinanceBookEntryModal({
               </select>
               <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             </div>
+            {isActivityLockedBySubcategory && (
+              <p className="mt-1 text-[11px] font-medium text-teal-700 dark:text-teal-300">
+                Ditetapkan otomatis dari subkategori terpilih.
+              </p>
+            )}
           </div>
 
-          {scope === 'pura' && (
+          {scope === 'pura' && activityType === 'piodalan' && (
             <div>
               <label htmlFor="entry-piodalan" className="mb-1.5 block text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
                 Tautkan Piodalan (Opsional)

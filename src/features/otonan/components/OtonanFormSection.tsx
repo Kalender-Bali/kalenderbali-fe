@@ -243,7 +243,7 @@ export const OtonanFormSection: React.FC<OtonanFormSectionProps> = ({
     e.preventDefault();
 
     const parsedYear = typeof targetYear === 'number' ? targetYear : parseInt(targetYear, 10);
-    if (!Number.isInteger(parsedYear) || parsedYear <= 0) return;
+    if (!Number.isInteger(parsedYear) || parsedYear < 1900 || parsedYear > 2100) return;
 
     if (activeTab === 'tanggal_lahir') {
       if (!birthTime) return;

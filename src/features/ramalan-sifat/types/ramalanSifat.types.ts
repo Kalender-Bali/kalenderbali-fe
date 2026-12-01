@@ -21,24 +21,30 @@
  * Parameter masukan saat klien mengirimkan permintaan perhitungan watak kelahiran
  * ke endpoint POST /api/v1/search/ramalan-sifat.
  */
-export interface RamalanSifatRequest {
-  /**
-   * Tanggal lahir Masehi berformat ISO "YYYY-MM-DD".
-   * Contoh: "2005-05-24" atau "1998-12-22".
-   */
+export interface RamalanSifatPesertaInput {
+  nama?: string;
   tanggal_lahir: string;
-
-  /**
-   * Penanda apakah kelahiran terjadi sebelum pukul 06.00 WITA (matahari terbit).
-   * Dalam tradisi kalender Bali, pergantian hari adat wewaran terjadi saat fajar.
-   * Jika true, wewaran kelahiran dimundurkan 1 hari kalender oleh backend Go.
-   */
   sebelum_jam_6: boolean;
 }
 
-/**
- * Representasi parameter pencarian aktif di state halaman atau query string URL.
- */
+export interface RamalanSifatParticipantFormEntry {
+  id: string;
+  nama: string;
+  tanggal_lahir: string;
+  sebelum_jam_6: boolean;
+}
+
+export interface RamalanSifatRequest {
+  /** Tanggal lahir Masehi tunggal (backward-compatible) */
+  tanggal_lahir?: string;
+
+  /** Penanda kelahiran sebelum 06.00 WITA (backward-compatible) */
+  sebelum_jam_6?: boolean;
+
+  /** Daftar peserta (1..5 orang) */
+  peserta?: RamalanSifatPesertaInput[];
+}
+
 export interface RamalanSifatSearchParams {
   tanggal_lahir: string;
   sebelum_jam_6: boolean;
@@ -136,6 +142,13 @@ export interface KomposisiKarakter {
 /**
  * Payload data utama yang dikembalikan oleh backend Go di dalam properti `data`.
  */
+export interface RamalanSifatPesertaResult {
+  nama?: string;
+  identitas_kelahiran: IdentitasKelahiranRamalan;
+  karakter: KomposisiKarakter;
+  ringkasan_umum: string;
+}
+
 export interface RamalanSifatData {
   /** Rangkuman identitas penanggalan kelahiran */
   identitas_kelahiran: IdentitasKelahiranRamalan;
@@ -145,6 +158,9 @@ export interface RamalanSifatData {
 
   /** Narasi rangkuman umum persona watak individu dari perpaduan weton dan zodiak */
   ringkasan_umum: string;
+
+  /** Hasil per peserta untuk perhitungan multi-peserta (1..5) */
+  peserta?: RamalanSifatPesertaResult[];
 }
 
 // ----------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 import { toApiError } from '@/lib/apiError';
 import { useReadQuery } from '@/lib/useReadQuery';
-import { authQueryScope, syncAuthSession, useAuthQueryScope } from '@/stores/useAuthStore';
+import { authQueryScope, syncAuthSession, useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { AppDialog } from '@/components/ui/AppDialog';
@@ -17,14 +17,28 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { adminService } from '../services/adminService';
-import type { AdminMemberItem } from '../types/admin.types';
+import type { AdminMemberItem, AdminMemberRole } from '../types/admin.types';
 
 const USERS_PER_PAGE = 25;
 const EMPTY_MEMBERS: AdminMemberItem[] = [];
+const ROLE_LABELS: Record<AdminMemberRole, string> = {
+  user: 'User',
+  contributor: 'Contributor',
+  admin: 'Admin',
+};
+
+function normalizeMemberRole(role?: string | null): AdminMemberRole {
+  const normalized = (role || 'user').toLowerCase();
+  if (normalized === 'admin' || normalized === 'contributor' || normalized === 'user') {
+    return normalized;
+  }
+  return 'user';
+}
 
 export default function AdminUserPage() {
+  const currentUser = useAuthStore((s) => s.user);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedRoleFilter, setSelectedRoleFilter] = useState<'all' | 'Admin' | 'Member' | 'Guest'>('all');
+  const [selectedRoleFilter, setSelectedRoleFilter] = useState<'all' | AdminMemberRole>('all');
   const [page, setPage] = useState(1);
   const [updatingIds, setUpdatingIds] = useState<ReadonlySet<string>>(new Set());
   const [hasHorizontalOverflow, setHasHorizontalOverflow] = useState(false);
@@ -74,19 +88,23 @@ export default function AdminUserPage() {
   }, [showTable]);
 
   // State untuk modal konfirmasi ubah peran
-  const [roleDialog, setRoleDialog] = useState<{ member: AdminMemberItem; targetRole: 'Member' | 'Admin' } | null>(null);
+  const [roleDialog, setRoleDialog] = useState<{ member: AdminMemberItem; targetRole: AdminMemberRole } | null>(null);
   const [roleError, setRoleError] = useState('');
 
-  // Handler ubah peran hak akses
-  const handleToggleRole = (member: AdminMemberItem) => {
-    const targetRole = (member.role || '').toLowerCase() === 'admin' ? 'Member' : 'Admin';
-    setRoleDialog({ member, targetRole });
+  // Handler buka modal ubah peran hak akses
+  const handleOpenRoleDialog = (member: AdminMemberItem) => {
+    const currentRole = normalizeMemberRole(member.role);
+    setRoleDialog({ member, targetRole: currentRole });
     setRoleError('');
   };
 
-  const confirmToggleRole = async () => {
+  const confirmUpdateRole = async () => {
     if (!roleDialog) return;
     const { member, targetRole } = roleDialog;
+    if (String(member.id) === String(currentUser?.id)) {
+      setRoleError('Tidak dapat mengubah peran akun sendiri.');
+      return;
+    }
     const isCurrentSession = () => {
       const session = syncAuthSession();
       return Boolean(session.token) && authQueryScope(session) === scope;
@@ -108,7 +126,7 @@ export default function AdminUserPage() {
         previous?.map((item) => item.id === member.id ? { ...item, role: targetRole } : item)
       );
       if (wasRefreshing) reloadMembers();
-      useAlertStore.getState().showAlert(`Peran "${member.name}" berhasil diubah menjadi ${targetRole}!`);
+      useAlertStore.getState().showAlert(`Peran "${member.name}" berhasil diubah menjadi ${ROLE_LABELS[targetRole]}!`);
       setRoleDialog(null);
     } catch (caught) {
       if (isCurrentSession()) setRoleError(toApiError(caught).message || 'Gagal memperbarui peran pengguna.');
@@ -136,7 +154,7 @@ export default function AdminUserPage() {
               Manajemen User
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed max-w-2xl">
-              Kelola seluruh akun pengguna terdaftar, peran akses sistem (Admin & Member), serta status verifikasi akun.
+              Kelola seluruh akun pengguna terdaftar, peran akses sistem (User, Contributor, &amp; Admin), serta status verifikasi akun.
             </p>
           </div>
 
@@ -189,7 +207,7 @@ export default function AdminUserPage() {
         {/* Tab Switcher Role Filter (AGENTS.md Bagian 4.6) */}
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <div className="p-1 bg-slate-100 rounded-xl flex flex-wrap gap-1 text-xs">
-            {(['all', 'Admin', 'Member', 'Guest'] as const).map((role) => (
+            {(['all', 'user', 'contributor', 'admin'] as const).map((role) => (
               <button
                 key={role}
                 type="button"
@@ -201,7 +219,7 @@ export default function AdminUserPage() {
                     : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
-                {role === 'all' ? 'Semua' : role}
+                {role === 'all' ? 'Semua' : ROLE_LABELS[role]}
               </button>
             ))}
           </div>
@@ -317,7 +335,10 @@ export default function AdminUserPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {pageMembers.map((member) => {
-                  const isAdminRole = (member.role || '').toLowerCase() === 'admin';
+                  const canonicalRole = normalizeMemberRole(member.role);
+                  const isAdminRole = canonicalRole === 'admin';
+                  const isContributorRole = canonicalRole === 'contributor';
+                  const isSelf = Boolean(currentUser?.id) && String(member.id) === String(currentUser?.id);
                   const isUpdating = updatingIds.has(member.id);
 
                   return (
@@ -365,11 +386,13 @@ export default function AdminUserPage() {
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border shadow-2xs ${
                             isAdminRole
                               ? 'bg-purple-50 text-purple-700 border-purple-200/80'
-                              : 'bg-teal-50 text-teal-800 border-teal-200/60'
+                              : isContributorRole
+                                ? 'bg-amber-50 text-amber-800 border-amber-200/80'
+                                : 'bg-teal-50 text-teal-800 border-teal-200/60'
                           }`}
                         >
                           {isAdminRole ? <ShieldCheck size={12} /> : <UserCheck size={12} />}
-                          <span>{member.role || 'Member'}</span>
+                          <span>{ROLE_LABELS[canonicalRole]}</span>
                         </span>
                       </td>
 
@@ -398,21 +421,24 @@ export default function AdminUserPage() {
                       <td className="py-3.5 px-4 sm:px-6 text-right">
                         <button
                           type="button"
-                          onClick={() => handleToggleRole(member)}
-                          disabled={isUpdating}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer [touch-action:manipulation] disabled:opacity-50 ${
-                            isAdminRole
-                              ? 'border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                              : 'bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100'
+                          onClick={() => handleOpenRoleDialog(member)}
+                          disabled={isUpdating || isSelf}
+                          title={isSelf ? 'Tidak dapat mengubah peran akun Anda sendiri' : undefined}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all [touch-action:manipulation] disabled:cursor-not-allowed disabled:opacity-50 ${
+                            isSelf
+                              ? 'border-slate-200 bg-slate-50 text-slate-400'
+                              : isAdminRole
+                                ? 'border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer'
+                                : 'bg-teal-50 border-teal-200 text-teal-800 hover:bg-teal-100 cursor-pointer'
                           }`}
                         >
                           {isUpdating ? (
                             'Menyimpan...'
-                          ) : isAdminRole ? (
-                            'Jadikan Member'
+                          ) : isSelf ? (
+                            'Akun Anda'
                           ) : (
                             <span className="inline-flex items-center gap-1">
-                              <ShieldAlert size={12} /> Jadikan Admin
+                              <ShieldAlert size={12} /> Ubah Peran
                             </span>
                           )}
                         </button>
@@ -430,7 +456,7 @@ export default function AdminUserPage() {
       {roleDialog && (
         <AppDialog
           title="Ubah Peran Pengguna"
-          description={`Apakah Anda yakin ingin mengubah peran pengguna "${roleDialog.member.name}" (${roleDialog.member.email}) menjadi "${roleDialog.targetRole}"?`}
+          description={`Pilih peran akses untuk "${roleDialog.member.name}" (${roleDialog.member.email}).`}
           onClose={() => { if (!updatingIds.has(roleDialog.member.id)) setRoleDialog(null); }}
           footer={
             <>
@@ -445,18 +471,39 @@ export default function AdminUserPage() {
               <button
                 type="button"
                 className="min-h-11 rounded-xl bg-teal-700 px-5 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
-                disabled={updatingIds.has(roleDialog.member.id)}
-                onClick={() => void confirmToggleRole()}
+                disabled={
+                  updatingIds.has(roleDialog.member.id) ||
+                  roleDialog.targetRole === normalizeMemberRole(roleDialog.member.role)
+                }
+                onClick={() => void confirmUpdateRole()}
               >
-                {updatingIds.has(roleDialog.member.id) ? 'Memperbarui…' : `Ya, Ubah Menjadi ${roleDialog.targetRole}`}
+                {updatingIds.has(roleDialog.member.id)
+                  ? 'Memperbarui…'
+                  : `Simpan sebagai ${ROLE_LABELS[roleDialog.targetRole]}`}
               </button>
             </>
           }
         >
-          {roleError && <p role="alert" className="mb-2 text-sm font-medium text-rose-700">{roleError}</p>}
-          <p className="text-sm text-slate-600">
-            Perubahan hak akses akan segera berlaku pada sesi pengguna berikutnya.
-          </p>
+          {roleError && <p role="alert" className="mb-3 text-sm font-medium text-rose-700">{roleError}</p>}
+          <div className="space-y-3">
+            <label htmlFor="admin-role-select" className="block text-xs font-extrabold uppercase tracking-wider text-slate-500">
+              Peran Hak Akses
+            </label>
+            <select
+              id="admin-role-select"
+              value={roleDialog.targetRole}
+              onChange={(e) => setRoleDialog({ ...roleDialog, targetRole: e.target.value as AdminMemberRole })}
+              disabled={updatingIds.has(roleDialog.member.id)}
+              className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-900 focus:border-[#0d9488] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20"
+            >
+              <option value="user">User (Pengguna Biasa)</option>
+              <option value="contributor">Contributor (Kontributor Konten)</option>
+              <option value="admin">Admin (Administrator)</option>
+            </select>
+            <p className="text-xs text-slate-500">
+              Perubahan hak akses akan segera berlaku pada sesi pengguna berikutnya.
+            </p>
+          </div>
         </AppDialog>
       )}
     </div>

@@ -106,7 +106,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
   }, []);
 
   // State lokal untuk form pencarian
-  const currentYear = new Date().getFullYear();
+  const currentYear = Number(currentTodayWITA.slice(0, 4));
   const effectiveDefaultDate = selectedDate || currentTodayWITA;
   const [localDate, setLocalDate] = useState(effectiveDefaultDate);
   const [localName, setLocalName] = useState(selectedName);

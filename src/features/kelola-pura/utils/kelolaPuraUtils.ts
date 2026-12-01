@@ -146,7 +146,7 @@ export function formatRupiah(amount: number): string {
 
 export function canSubmitPuraProposal(user?: Pick<AuthUser, 'role' | 'isPremium' | 'premiumExpiresAt'> | null): boolean {
   const role = user?.role.trim().toLowerCase();
-  return role === 'contributor' || role === 'member' || role === 'admin' || hasActivePremium(user);
+  return role === 'contributor' || role === 'admin' || hasActivePremium(user);
 }
 
 function parsePuraDate(dateStr: string): Date {

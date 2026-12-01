@@ -43,18 +43,31 @@ import type {
  * @returns Promise berisi RamalanSifatData (identitas weton, 4 pilar watak, dan ringkasan umum).
  */
 export async function searchRamalanSifat(payload: RamalanSifatRequest): Promise<RamalanSifatData> {
-  // Validasi parameter lokal sebelum mengirimkan request ke jaringan
-  if (!payload.tanggal_lahir || payload.tanggal_lahir.trim() === '') {
+  const hasPeserta = Array.isArray(payload.peserta) && payload.peserta.length > 0;
+  if (!hasPeserta && (!payload.tanggal_lahir || payload.tanggal_lahir.trim() === '')) {
     throw new Error('Tanggal lahir wajib diisi.');
   }
+  if (hasPeserta && payload.peserta!.length > 5) {
+    throw new Error('Maksimal 5 peserta dapat dianalisis sekaligus.');
+  }
+
+  const requestBody = hasPeserta
+    ? {
+        peserta: payload.peserta!.map((p) => ({
+          ...(p.nama?.trim() ? { nama: p.nama.trim() } : {}),
+          tanggal_lahir: p.tanggal_lahir.trim(),
+          sebelum_jam_6: Boolean(p.sebelum_jam_6),
+        })),
+      }
+    : {
+        tanggal_lahir: payload.tanggal_lahir!.trim(),
+        sebelum_jam_6: Boolean(payload.sebelum_jam_6),
+      };
 
   try {
     const response = await apiClient.post<RamalanSifatAPIEnvelope>(
       '/search/ramalan-sifat',
-      {
-        tanggal_lahir: payload.tanggal_lahir.trim(),
-        sebelum_jam_6: Boolean(payload.sebelum_jam_6),
-      }
+      requestBody
     );
 
     // Pastikan payload data dari amplop API backend tersedia dan valid

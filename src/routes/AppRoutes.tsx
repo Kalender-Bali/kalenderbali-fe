@@ -276,15 +276,15 @@ export default function AppRoutes() {
           {/* ==================================================================== */}
           <Route path="komunitas" element={<Suspense fallback={<KomunitasSkeleton />}><KomunitasPage /></Suspense>} />
           <Route path="layanan/komunitas" element={<Navigate to="/komunitas" replace />} />
+          {/* Halaman Utama Katalog & Kelola Pura Bali (Katalog & Detail Publik) */}
+          <Route path="kelola-pura" element={<Suspense fallback={<DataSkeleton label="Memuat Kelola Pura" />}><KelolaPuraPage /></Suspense>} />
+          <Route path="layanan/kelola-pura" element={<Navigate to="/kelola-pura" replace />} />
           <Route element={<ProtectedRoute />}>
             <Route path="profil" element={<ProfilePage />} />
             <Route path="rubrik-dewasa/saya" element={<Suspense fallback={<DataSkeleton label="Memuat rubrik" />}><RubrikDewasaPage mine /></Suspense>} />
             <Route path="rubrik-dewasa/buat" element={<Suspense fallback={<DataSkeleton label="Memuat form rubrik" />}><RubrikDewasaFormPage /></Suspense>} />
             <Route path="rubrik-dewasa/:id/ubah" element={<Suspense fallback={<DataSkeleton label="Memuat form rubrik" />}><RubrikDewasaFormPage /></Suspense>} />
             <Route path="pengingat" element={<Suspense fallback={<PengingatSkeleton />}><PengingatPage /></Suspense>} />
-            {/* Halaman Utama Katalog & Kelola Pura Bali */}
-            <Route path="kelola-pura" element={<Suspense fallback={<DataSkeleton label="Memuat Kelola Pura" />}><KelolaPuraPage /></Suspense>} />
-            <Route path="layanan/kelola-pura" element={<Navigate to="/kelola-pura" replace />} />
           </Route>
 
           {/* ==================================================================== */}

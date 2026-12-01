@@ -168,7 +168,7 @@ test('Kelola Pura: waktu usulan selalu ditampilkan dalam WITA', async () => {
 test('Kelola Pura: hak usulan mengikuti Premium aktif atau manfaat peran', async () => {
   const { canSubmitPuraProposal } = await server.ssrLoadModule('/src/features/kelola-pura/utils/kelolaPuraUtils.ts');
   assert.equal(canSubmitPuraProposal({ role: 'Contributor' }), true);
-  assert.equal(canSubmitPuraProposal({ role: 'Member' }), true);
+  assert.equal(canSubmitPuraProposal({ role: 'User' }), false);
   assert.equal(canSubmitPuraProposal({ role: 'Admin' }), true);
   assert.equal(canSubmitPuraProposal({ role: 'User', isPremium: true, premiumExpiresAt: new Date(Date.now() - 1000).toISOString() }), false);
   assert.equal(canSubmitPuraProposal({ role: 'User', isPremium: true, premiumExpiresAt: new Date(Date.now() + 3600000).toISOString() }), true);

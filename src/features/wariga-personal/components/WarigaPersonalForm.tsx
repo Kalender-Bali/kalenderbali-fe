@@ -227,6 +227,7 @@ export const WarigaPersonalForm: React.FC<WarigaPersonalFormProps> = ({
                         onUpdateParticipant(index, 'tanggal_lahir', isoDate);
                       }}
                       placeholder="dd/mm/yyyy"
+                      minYear={1900}
                       allowFuture={false}
                       required
                     />
@@ -300,7 +301,7 @@ export const WarigaPersonalForm: React.FC<WarigaPersonalFormProps> = ({
             <input
               id="wariga-year-target"
               type="number"
-              min={1970}
+              min={1900}
               max={2100}
               value={year}
               onChange={(e) => setYear(parseInt(e.target.value, 10) || 0)}

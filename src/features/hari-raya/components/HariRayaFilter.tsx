@@ -26,8 +26,8 @@ interface HariRayaFilterProps {
   onSubmit: () => void;
 }
 
-// Daftar pilihan tahun target yang umum digunakan
-const AVAILABLE_YEARS = [2024, 2025, 2026, 2027, 2028];
+// Rentang tahun target resmi seragam 1900 s.d. 2100
+const AVAILABLE_YEARS = Array.from({ length: 201 }, (_, idx) => 1900 + idx);
 
 export const HariRayaFilter: React.FC<HariRayaFilterProps> = ({
   filterState,

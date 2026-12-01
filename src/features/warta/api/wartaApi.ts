@@ -266,6 +266,9 @@ export async function updateArticle(
     if (payload.content !== undefined) formData.append('content', payload.content.trim());
     formData.append('image', payload.imageFile);
 
+    if (payload.remove_image) {
+      formData.append('remove_image', 'true');
+    }
     if (payload.show_at_home_page_from) {
       formData.append('show_at_home_page_from', payload.show_at_home_page_from);
     }
@@ -286,6 +289,7 @@ export async function updateArticle(
   if (payload.title !== undefined) jsonBody.title = payload.title.trim();
   if (payload.content !== undefined) jsonBody.content = payload.content.trim();
   if (payload.imageUrl !== undefined) jsonBody.image = payload.imageUrl.trim();
+  if (payload.remove_image) jsonBody.remove_image = true;
   if (payload.show_at_home_page_from !== undefined) {
     jsonBody.show_at_home_page_from = payload.show_at_home_page_from;
   }

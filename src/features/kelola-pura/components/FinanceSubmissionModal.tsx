@@ -125,6 +125,10 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
       showAlert('Silakan isi rincian atau alasan pengajuan usulan kas ini.');
       return;
     }
+    if (note.trim().length > 2000) {
+      showAlert('Rincian keterangan maksimal 2000 karakter.');
+      return;
+    }
 
     try {
       await submission.mutateAsync({
@@ -317,6 +321,7 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
               <textarea
                 id="sub-note"
                 rows={3}
+                maxLength={2000}
                 placeholder="Jelaskan alasan atau detail transaksi (misal: Koreksi punia krama banjar yang belum tercatat)..."
                 value={note}
                 onChange={(e) => setNote(e.target.value)}

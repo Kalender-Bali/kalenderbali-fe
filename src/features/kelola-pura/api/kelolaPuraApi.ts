@@ -2,17 +2,21 @@ import { apiClient } from '@/lib/axios';
 import { apiArray, apiObject } from '@/lib/apiResponse';
 import { isCommunityType, onlyPuras } from '@/lib/puraScope';
 import type {
+  CeremonyLevelItem,
   PuraBackendItem,
   PuraFilterParams,
   PuraFinanceCategory,
   PuraFinanceEntry,
   PuraFinanceSummary,
+  PuraManagerItem,
   CreateFinanceEntryPayload,
   UpdateFinanceEntryPayload,
   PuraPiodalanRecord,
   PuraAcaraItem,
   CreatePiodalanPayload,
+  UpdatePiodalanPayload,
   CreateAcaraPayload,
+  UpdateAcaraPayload,
   CreatePuraSubmissionPayload,
   PuraSubmission,
 } from '../types/kelolaPura.types';
@@ -67,6 +71,36 @@ export async function fetchPuraDetail(id: number | string, signal?: AbortSignal)
 // ==============================================================================
 // 2. ENDPOINT PIODALAN & ACARA UPACARA
 // ==============================================================================
+
+/**
+ * deletePura menghapus data master pura (Admin):
+ * DELETE /api/v1/puras/:id
+ */
+export async function deletePura(puraId: number | string): Promise<void> {
+  await apiClient.delete(`/puras/${puraId}`);
+}
+
+export async function fetchPuraManagers(puraId: number | string, signal?: AbortSignal): Promise<PuraManagerItem[]> {
+  const response = await apiClient.get(`/puras/${puraId}/managers`, { signal });
+  return apiArray<PuraManagerItem>(response.data?.data);
+}
+
+export async function addPuraManager(puraId: number | string, userId: number): Promise<void> {
+  await apiClient.post(`/puras/${puraId}/managers`, { user_id: userId });
+}
+
+export async function removePuraManager(puraId: number | string, userId: number): Promise<void> {
+  await apiClient.delete(`/puras/${puraId}/managers/${userId}`);
+}
+
+/**
+ * fetchCeremonyLevels mengambil daftar tingkatan upacara resmi:
+ * GET /api/v1/ceremony-levels
+ */
+export async function fetchCeremonyLevels(signal?: AbortSignal): Promise<CeremonyLevelItem[]> {
+  const response = await apiClient.get('/ceremony-levels', { signal });
+  return apiArray<CeremonyLevelItem>(response.data?.data);
+}
 
 /**
  * fetchPuraPiodalans mengambil jadwal upacara piodalan untuk pura tertentu:
@@ -162,6 +196,28 @@ export async function createPuraPiodalan(
 }
 
 /**
+ * updatePuraPiodalan memperbarui entri siklus piodalan:
+ * PUT /api/v1/piodalans/:id
+ */
+export async function updatePuraPiodalan(
+  piodalanId: number | string,
+  payload: UpdatePiodalanPayload
+): Promise<PuraPiodalanRecord> {
+  const response = await apiClient.put(`/piodalans/${piodalanId}`, payload);
+  const item = response.data?.data;
+  if (!item) return response.data?.data;
+  return {
+    ...item,
+    ceremony_date: String(item.ceremony_date || item.date || ''),
+    date: String(item.date || item.ceremony_date || ''),
+    ceremony_level_name: String(item.ceremony_level_name || item.level || ''),
+    level: String(item.level || item.ceremony_level_name || ''),
+    ceremony_level_id: (item.ceremony_level_id ?? item.level_id ?? null) as number | null,
+    level_id: (item.level_id ?? item.ceremony_level_id ?? null) as number | null,
+  } as PuraPiodalanRecord;
+}
+
+/**
  * deletePuraPiodalan menghapus data riwayat piodalan dari database:
  * DELETE /api/v1/piodalans/:id
  */
@@ -179,6 +235,18 @@ export async function createPiodalanAcara(
   payload: CreateAcaraPayload
 ): Promise<PuraAcaraItem> {
   const response = await apiClient.post(`/piodalans/${piodalanId}/acaras`, payload);
+  return response.data?.data;
+}
+
+/**
+ * updatePiodalanAcara memperbarui tahapan acara piodalan:
+ * PUT /api/v1/acaras/:id
+ */
+export async function updatePiodalanAcara(
+  acaraId: number | string,
+  payload: UpdateAcaraPayload
+): Promise<PuraAcaraItem> {
+  const response = await apiClient.put(`/acaras/${acaraId}`, payload);
   return response.data?.data;
 }
 

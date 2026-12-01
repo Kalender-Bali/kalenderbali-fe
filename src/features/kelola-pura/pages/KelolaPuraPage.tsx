@@ -1,14 +1,17 @@
+import { AppDialog } from '@/components/ui/AppDialog';
 import { useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
 import { ProfileContributor } from '@/features/profile/components/ProfileContributor';
 import { PuraSubmissions } from '../components/PuraSubmissions';
 import type { PuraSubmission } from '../api/puraProfileApi';
 import { PuraProfileForm } from '../components/PuraProfileForm';
+import { PuraManagersModal } from '../components/PuraManagersModal';
 import { DataSkeleton } from '@/components/ui/DataSkeleton';
-import { useMemo, useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { PuraBackendItem } from '../types/kelolaPura.types';
 import {
   usePurasData,
   usePuraDetailData,
+  usePuraAdminMutations,
   useKelolaPuraUrlState,
 } from '../hooks/useKelolaPura';
 import { isPuraLuarBali } from '../utils/kelolaPuraUtils';
@@ -45,11 +48,15 @@ export default function KelolaPuraPage() {
 
 function KelolaPuraSession() {
   const user = useAuthStore(state => state.user);
+  const isAdmin = user?.role?.toLowerCase() === 'admin';
   const [showContributor, setShowContributor] = useState(false);
   const [showRegistration, setShowRegistration] = useState(false);
   const [showSubmissions, setShowSubmissions] = useState(false);
-  const [editing, setEditing] = useState<PuraSubmission>();
-  const canRegister = ['contributor', 'member', 'admin'].includes(user?.role.toLowerCase() ?? '');
+  const [editing, setEditing] = useState<PuraSubmission | PuraBackendItem>();
+  const [managingPura, setManagingPura] = useState<PuraBackendItem | null>(null);
+  const [deletingPura, setDeletingPura] = useState<PuraBackendItem | null>(null);
+  const [deletePuraError, setDeletePuraError] = useState('');
+  const canRegister = ['contributor', 'admin'].includes(user?.role.toLowerCase() ?? '');
   // ============================================================================
   // 1. MANAJEMEN STATE PARAMETER URL (URL-AS-STATE)
   // ============================================================================
@@ -78,6 +85,9 @@ function KelolaPuraSession() {
 
   // Ambil data detail pura spesifik jika ada selectedPuraId di URL (fallback query)
   const detailQuery = usePuraDetailData(selectedPuraId);
+  const { deletePura, isDeletingPura } = usePuraAdminMutations(
+    deletingPura?.id ?? managingPura?.id ?? null
+  );
   const fallbackPuraDetail = detailQuery.data;
 
   // Cari objek data pura terpilih dari memori RAM (instan) atau dari query detail
@@ -206,6 +216,7 @@ function KelolaPuraSession() {
         <PuraPiodalanView
           puraId={selectedPuraId}
           pura={activePura}
+          managementProfile={detailQuery.data ?? null}
         />
       </div>
     );
@@ -241,7 +252,62 @@ function KelolaPuraSession() {
     <div className="space-y-6">
       {showContributor && <ProfileContributor gate admin={false} contributor={false} actionClassName="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-semibold" onClose={() => setShowContributor(false)} />}
       {showSubmissions && <PuraSubmissions onClose={() => setShowSubmissions(false)} onEdit={item => { setShowSubmissions(false); setEditing(item); setShowRegistration(true); }} />}
-      {showRegistration && <PuraProfileForm profile={editing} onClose={() => { setShowRegistration(false); setEditing(undefined); }} onSaved={() => { setShowRegistration(false); setEditing(undefined); setShowSubmissions(true); void purasQuery.refetch(); }} />}
+      {showRegistration && (
+        <PuraProfileForm
+          profile={editing}
+          onClose={() => { setShowRegistration(false); setEditing(undefined); }}
+          onSaved={() => {
+            const wasPublished = editing?.status === 'Published';
+            setShowRegistration(false);
+            setEditing(undefined);
+            if (!wasPublished) setShowSubmissions(true);
+            void purasQuery.refetch();
+          }}
+        />
+      )}
+      {managingPura && (
+        <PuraManagersModal
+          pura={managingPura}
+          onClose={() => setManagingPura(null)}
+        />
+      )}
+      {deletingPura && (
+        <AppDialog
+          title="Hapus Profil Pura?"
+          description={`Hapus "${deletingPura.name}" beserta riwayat piodalan, acara, pengelola, dan seluruh kasnya? Tindakan ini tidak dapat dibatalkan.`}
+          onClose={() => { if (!isDeletingPura) { setDeletingPura(null); setDeletePuraError(''); } }}
+          footer={
+            <>
+              <button
+                type="button"
+                className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                disabled={isDeletingPura}
+                onClick={() => { setDeletingPura(null); setDeletePuraError(''); }}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-xl bg-rose-600 px-5 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+                disabled={isDeletingPura}
+                onClick={async () => {
+                  setDeletePuraError('');
+                  try {
+                    await deletePura(deletingPura.id);
+                    setDeletingPura(null);
+                  } catch (cause) {
+                    setDeletePuraError(cause instanceof Error ? cause.message : 'Gagal menghapus Pura.');
+                  }
+                }}
+              >
+                {isDeletingPura ? 'Menghapus…' : 'Ya, Hapus Pura'}
+              </button>
+            </>
+          }
+        >
+          {deletePuraError && <p role="alert" className="text-sm font-medium text-rose-700">{deletePuraError}</p>}
+        </AppDialog>
+      )}
       {/* 1. Header Banner Utama dengan Estetika Tirta Bali & Metrik */}
       <KelolaPuraHero
         rightAction={<div className="flex flex-wrap gap-2">{canRegister && <button type="button" className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold" onClick={() => setShowSubmissions(true)}>Pengajuan Pura</button>}<button type="button" className="min-h-11 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white" onClick={() => canRegister ? setShowRegistration(true) : setShowContributor(true)}>Daftarkan Pura</button></div>}
@@ -273,14 +339,75 @@ function KelolaPuraSession() {
       />
 
       {/* 4. Dialog Pop-up Rincian Lengkap Pura (Portal ke document.body) */}
-      <PuraDetailModal
-        isOpen={isDetailModalOpen}
-        pura={selectedDetailPura}
-        onClose={handleCloseDetailModal}
-        onViewPiodalan={handleViewPiodalan}
-        onViewKeuangan={handleViewKeuangan}
-      />
+      {isDetailModalOpen && selectedDetailPura && (
+        <PuraDetailDialogHost
+          selectedDetailPura={selectedDetailPura}
+          userId={user?.id}
+          isAdmin={isAdmin}
+          onClose={handleCloseDetailModal}
+          onViewPiodalan={handleViewPiodalan}
+          onViewKeuangan={handleViewKeuangan}
+          onEdit={(item) => {
+            handleCloseDetailModal();
+            setEditing(item);
+            setShowRegistration(true);
+          }}
+          onManageManagers={(item) => {
+            handleCloseDetailModal();
+            setManagingPura(item);
+          }}
+          onDelete={(item) => {
+            handleCloseDetailModal();
+            setDeletePuraError('');
+            setDeletingPura(item);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function PuraDetailDialogHost({
+  selectedDetailPura,
+  userId,
+  isAdmin,
+  onClose,
+  onViewPiodalan,
+  onViewKeuangan,
+  onEdit,
+  onManageManagers,
+  onDelete,
+}: {
+  selectedDetailPura: PuraBackendItem;
+  userId?: string;
+  isAdmin: boolean;
+  onClose: () => void;
+  onViewPiodalan: (puraId: number) => void;
+  onViewKeuangan: (puraId: number) => void;
+  onEdit: (pura: PuraBackendItem) => void;
+  onManageManagers: (pura: PuraBackendItem) => void;
+  onDelete: (pura: PuraBackendItem) => void;
+}) {
+  const detailQuery = usePuraDetailData(selectedDetailPura.id);
+  const activePura = detailQuery.data ?? selectedDetailPura;
+  const canEdit = Boolean(
+    userId &&
+      (isAdmin || activePura.manager?.some((m) => String(m.user_id) === String(userId)))
+  );
+
+  return (
+    <PuraDetailModal
+      isOpen={true}
+      pura={activePura}
+      canEdit={canEdit}
+      isAdmin={isAdmin}
+      onClose={onClose}
+      onViewPiodalan={onViewPiodalan}
+      onViewKeuangan={onViewKeuangan}
+      onEdit={onEdit}
+      onManageManagers={onManageManagers}
+      onDelete={onDelete}
+    />
   );
 }
 

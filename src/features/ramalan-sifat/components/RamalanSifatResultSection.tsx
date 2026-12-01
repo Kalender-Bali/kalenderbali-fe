@@ -44,6 +44,8 @@ const RamalanSifatShareCardDialog = lazy(() => import('./RamalanSifatShareCardDi
 
 interface RamalanSifatResultSectionProps {
   data: RamalanSifatData;
+  activeIndex?: number;
+  onSelectParticipant?: (index: number) => void;
   onModifySearch?: () => void;
 }
 
@@ -175,9 +177,24 @@ const PilarKarakterCard: React.FC<{
 
 export const RamalanSifatResultSection: React.FC<RamalanSifatResultSectionProps> = ({
   data,
+  activeIndex = 0,
+  onSelectParticipant,
 }) => {
-  const { identitas_kelahiran, karakter } = data;
-  const [share, setShare] = useState<{ data: RamalanSifatData; options: RamalanSifatOption[]; trigger: HTMLButtonElement } | null>(null);
+  const participants = data.peserta?.length
+    ? data.peserta
+    : [
+        {
+          nama: '',
+          identitas_kelahiran: data.identitas_kelahiran,
+          karakter: data.karakter,
+          ringkasan_umum: data.ringkasan_umum,
+        },
+      ];
+  const safeIndex = Math.min(Math.max(0, activeIndex), participants.length - 1);
+  const currentParticipant = participants[safeIndex];
+  const { identitas_kelahiran, karakter } = currentParticipant;
+  const participantDisplayName = currentParticipant.nama?.trim() || (participants.length > 1 ? `Peserta ${safeIndex + 1}` : '');
+  const [share, setShare] = useState<{ data: RamalanSifatData; options: RamalanSifatOption[]; participantName?: string; trigger: HTMLButtonElement } | null>(null);
   // Sesi kartu hanya berlaku untuk respons yang membukanya.
   const activeShare = share?.data === data ? share : null;
   if (share && !activeShare) setShare(null);
@@ -185,9 +202,32 @@ export const RamalanSifatResultSection: React.FC<RamalanSifatResultSectionProps>
 
   return (
     <div className="space-y-6">
+      {participants.length > 1 && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3 shadow-xs flex flex-wrap gap-2">
+          {participants.map((p, idx) => {
+            const label = p.nama?.trim() || `Peserta ${idx + 1}`;
+            const isSelected = idx === safeIndex;
+            return (
+              <button
+                key={`${label}-${p.identitas_kelahiran.tanggal_lahir_sipil}-${idx}`}
+                type="button"
+                onClick={() => onSelectParticipant?.(idx)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer [touch-action:manipulation] ${
+                  isSelected
+                    ? 'bg-[#0e9f90] text-white shadow-xs'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-700'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {activeShare && <Suspense fallback={<AppDialog title="Bagikan Ramalan Sifat" description="Memuat kartu."
         returnFocus={activeShare.trigger} onClose={() => setShare(null)}><p>Memuat kartu…</p></AppDialog>}>
-        <RamalanSifatShareCardDialog options={activeShare.options} trigger={activeShare.trigger} onClose={() => setShare(null)} />
+        <RamalanSifatShareCardDialog options={activeShare.options} participantName={activeShare.participantName} trigger={activeShare.trigger} onClose={() => setShare(null)} />
       </Suspense>}
       {/* ===================================================================== */}
       {/* BLOK 1: FULL-WIDTH BANNER IDENTITAS WETON & KESIMPULAN 4 PILAR        */}
@@ -269,7 +309,7 @@ export const RamalanSifatResultSection: React.FC<RamalanSifatResultSectionProps>
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs font-medium text-slate-400 dark:text-slate-500">Sumber: Sastra Wariga & Astrologi</span>
             {shareOptions.length > 0 && <button type="button" aria-haspopup="dialog"
-              onClick={(event) => setShare({ data, options: shareOptions, trigger: event.currentTarget })}
+              onClick={(event) => setShare({ data, options: shareOptions, participantName: participantDisplayName, trigger: event.currentTarget })}
               className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 [touch-action:manipulation]">
               <Share2 aria-hidden="true" className="size-4" /> Bagikan Kartu
             </button>}

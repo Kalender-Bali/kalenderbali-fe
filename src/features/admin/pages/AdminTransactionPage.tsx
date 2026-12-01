@@ -15,8 +15,11 @@ import { adminService } from '../services/adminService';
 import type { AdminPurchaseItem } from '../types/admin.types';
 
 export default function AdminTransactionPage() {
+  const PAGE_SIZE = 50;
   const [purchases, setPurchases] = useState<AdminPurchaseItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
@@ -26,21 +29,46 @@ export default function AdminTransactionPage() {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const data = await adminService.getAllPurchases();
+      const data = await adminService.getAllPurchases(PAGE_SIZE, 0);
       setPurchases(data);
+      setHasMore(data.length === PAGE_SIZE);
       setErrorMsg(null);
     } catch (caught) {
-    const err = toApiError(caught);
+      const err = toApiError(caught);
       setErrorMsg(err.message || 'Gagal memuat data transaksi pengguna.');
     } finally {
       setIsLoading(false);
     }
   };
 
+  const fetchMorePurchases = async () => {
+    if (isLoadingMore || !hasMore) return;
+    setIsLoadingMore(true);
+    try {
+      const nextOffset = purchases.length;
+      const more = await adminService.getAllPurchases(PAGE_SIZE, nextOffset);
+      setPurchases((prev) => {
+        const existingIds = new Set(prev.map((item) => item.id));
+        const uniqueMore = more.filter((item) => !existingIds.has(item.id));
+        return [...prev, ...uniqueMore];
+      });
+      setHasMore(more.length === PAGE_SIZE);
+    } catch (caught) {
+      const err = toApiError(caught);
+      setErrorMsg(err.message || 'Gagal memuat transaksi tambahan.');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
   useEffect(() => {
     let active = true;
-    void adminService.getAllPurchases().then((data) => {
-      if (active) { setPurchases(data); setErrorMsg(null); }
+    void adminService.getAllPurchases(PAGE_SIZE, 0).then((data) => {
+      if (active) {
+        setPurchases(data);
+        setHasMore(data.length === PAGE_SIZE);
+        setErrorMsg(null);
+      }
     }).catch((error: unknown) => {
       if (active) setErrorMsg(toApiError(error).message || 'Gagal memuat data transaksi pengguna.');
     }).finally(() => {
@@ -169,6 +197,7 @@ export default function AdminTransactionPage() {
               { id: 'settlement', label: 'Berhasil' },
               { id: 'pending', label: 'Menunggu' },
               { id: 'expire', label: 'Kedaluwarsa' },
+              { id: 'cancel', label: 'Dibatalkan' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -353,6 +382,19 @@ export default function AdminTransactionPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {!isLoading && !errorMsg && hasMore && (
+          <div className="border-t border-slate-100 bg-slate-50/50 p-4 flex justify-center">
+            <button
+              type="button"
+              onClick={() => void fetchMorePurchases()}
+              disabled={isLoadingMore}
+              className="min-h-10 px-5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition-colors cursor-pointer disabled:opacity-50 [touch-action:manipulation]"
+            >
+              {isLoadingMore ? 'Memuat...' : 'Muat lebih banyak'}
+            </button>
           </div>
         )}
       </div>

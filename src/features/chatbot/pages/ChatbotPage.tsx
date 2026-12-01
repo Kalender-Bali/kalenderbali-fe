@@ -240,6 +240,10 @@ function ChatSession({
   async function submit(value: string) {
     const message = value.trim();
     if (!message || sending.current || disabled) return;
+    if (Array.from(message).length > 500) {
+      setError('Pesan maksimal 500 karakter.');
+      return;
+    }
     if (!isCurrentScope() || (!isAdmin && !hasActivePro({ isPro, proSource, premiumExpiresAt }))) return;
 	// Kunci segera agar dua klik cepat tidak membuat dua permintaan berbayar.
 	sending.current = true;
@@ -515,7 +519,7 @@ function ChatSession({
                   event.currentTarget.form?.requestSubmit();
                 }}
                 enterKeyHint="send"
-                maxLength={4000}
+                maxLength={500}
                 rows={1}
                 disabled={disabled}
                 placeholder={isMaintenance ? 'Chatbot sedang dalam pemeliharaan…' : 'Tulis pertanyaan Anda…'}
@@ -533,9 +537,16 @@ function ChatSession({
               >
                 <Square size={16} aria-hidden="true" /> Hentikan
               </button>
-            ) : <button type="submit" className={primary} disabled={disabled || !draft.trim()} aria-label="Kirim pesan"><Send size={16} /><span className="hidden sm:inline">Kirim</span></button>}
+            ) : <button type="submit" className={primary} disabled={disabled || !draft.trim() || Array.from(draft.trim()).length > 500} aria-label="Kirim pesan"><Send size={16} /><span className="hidden sm:inline">Kirim</span></button>}
           </form>
-          <p className="mt-2 text-xs text-slate-400">Jawaban menggunakan informasi yang tersedia di Kalender Bali.</p>
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-400">
+            <p>Jawaban menggunakan informasi yang tersedia di Kalender Bali.</p>
+            {!requiresChoice && (
+              <span className={`tabular-nums shrink-0 ${Array.from(draft).length > 500 ? 'font-bold text-rose-600' : ''}`}>
+                {Array.from(draft).length}/500
+              </span>
+            )}
+          </div>
         </div>
       </section>
     </div>

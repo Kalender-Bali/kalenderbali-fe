@@ -2,6 +2,7 @@ import { withReadRetry } from '@/lib/readRetry';
 import { apiClient } from '@/lib/axios';
 import type {
   AdminMemberItem,
+  AdminMemberRole,
   AdminPurchaseItem,
   UpdateRolePayload,
   ApproveContributorPayload,
@@ -27,9 +28,9 @@ export const adminService = {
   },
 
   /**
-   * Memperbarui peran hak akses anggota (Admin / Member)
+   * Memperbarui peran hak akses anggota ('user' | 'contributor' | 'admin')
    */
-  async updateMemberRole(userId: string, role: 'Admin' | 'Member'): Promise<{ message: string }> {
+  async updateMemberRole(userId: string, role: AdminMemberRole): Promise<{ message: string }> {
     const payload: UpdateRolePayload = { role };
     const response = await apiClient.put<{ message: string }>(
       `/admin/members/${userId}/role`,

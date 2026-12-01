@@ -270,15 +270,23 @@ export function MonthlyBookTab({
           </div>
 
           {canManage && activePeriod?.available && activePeriod.status === 'OPEN' && (
-            <button
-              type="button"
-              onClick={() => onOpenClosePeriod(activePeriod.period)}
-              disabled={mutationBusy}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-teal-200 bg-[#e6f7f5] px-4 text-xs font-bold text-[#0f766e] hover:bg-teal-100 disabled:opacity-50 cursor-pointer dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300 dark:hover:bg-teal-900/60"
-            >
-              <Lock size={14} aria-hidden="true" />
-              Tutup Buku Bulan Ini
-            </button>
+            <div className="flex flex-col items-end gap-1">
+              <button
+                type="button"
+                onClick={() => onOpenClosePeriod(activePeriod.period)}
+                disabled={mutationBusy || !ledger?.confirmed}
+                title={!ledger?.confirmed ? 'Konfirmasi saldo awal buku kas terlebih dahulu' : undefined}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-teal-200 bg-[#e6f7f5] px-4 text-xs font-bold text-[#0f766e] hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300 dark:hover:bg-teal-900/60"
+              >
+                <Lock size={14} aria-hidden="true" />
+                Tutup Buku Bulan Ini
+              </button>
+              {!ledger?.confirmed && (
+                <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                  Konfirmasi saldo awal terlebih dahulu untuk menutup buku.
+                </span>
+              )}
+            </div>
           )}
         </div>
 

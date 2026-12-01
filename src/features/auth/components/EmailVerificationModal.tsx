@@ -55,7 +55,7 @@ export default function EmailVerificationModal({
 
   // Timer hitung mundur 60 detik untuk tombol kirim ulang kode
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || canResend) return;
 
     const timer = setInterval(() => {
       setCooldown((prev) => {
@@ -69,7 +69,7 @@ export default function EmailVerificationModal({
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isOpen, email]);
+  }, [isOpen, email, canResend]);
 
   // Listener tombol Escape untuk menutup dialog
   useEffect(() => {

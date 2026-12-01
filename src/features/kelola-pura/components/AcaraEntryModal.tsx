@@ -10,97 +10,94 @@ import {
   Tag,
   Loader2,
 } from 'lucide-react';
-import type { CreateAcaraPayload } from '../types/kelolaPura.types';
-import { useAcaraMutations } from '../hooks/useKelolaPura';
+import type { CreateAcaraPayload, PuraAcaraItem } from '../types/kelolaPura.types';
+import { useAcaraMutations, useCeremonyLevelsData } from '../hooks/useKelolaPura';
 import { getTodayWITA } from '../utils/kelolaPuraUtils';
 import { useAlertStore } from '@/stores/useAlertStore';
 
-/**
- * ==============================================================================
- * PROPS: AcaraEntryModal
- * ==============================================================================
- */
 export interface AcaraEntryModalProps {
   isOpen: boolean;
   onClose: () => void;
   piodalanId: number;
   piodalanDate?: string;
+  initialData?: PuraAcaraItem | null;
   onSuccess?: () => void;
 }
 
-/**
- * ==============================================================================
- * KOMPONEN: AcaraEntryModal (Formulir Tambah Tahapan Susunan Acara Piodalan)
- * ==============================================================================
- * Khusus Administrator untuk menambahkan rincian susunan tahapan upacara:
- * 1. Nama Tahapan Upacara (Melasti, Puncak, Nyineb, Mapepada, dll)
- * 2. Tanggal & Jam Pelaksanaan (WITA)
- * 3. Tingkatan Upacara (Nista, Madya, Utama)
- * 4. Nama Penanggung Jawab (PIC / Jero Mangku) & Nomor Telepon
- * ==============================================================================
- */
-export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
-  isOpen,
+function parseAcaraDateParts(eventAt?: string, fallbackDate?: string): { date: string; time: string } {
+  if (eventAt) {
+    const match = eventAt.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+    if (match) return { date: match[1], time: match[2] };
+    if (/^\d{4}-\d{2}-\d{2}/.test(eventAt)) return { date: eventAt.slice(0, 10), time: '09:00' };
+  }
+  return { date: fallbackDate ? fallbackDate.slice(0, 10) : getTodayWITA(), time: '09:00' };
+}
+
+const AcaraEntryModalBody: React.FC<Omit<AcaraEntryModalProps, 'isOpen'>> = ({
   onClose,
   piodalanId,
   piodalanDate,
+  initialData,
   onSuccess,
 }) => {
+  const isEdit = Boolean(initialData);
   const { showAlert } = useAlertStore();
-  const { createAcara, isCreating } = useAcaraMutations(piodalanId);
+  const { createAcara, updateAcara, isCreating, isUpdating } = useAcaraMutations(piodalanId);
+  const isBusy = isCreating || isUpdating;
+  const { data: ceremonyLevels = [] } = useCeremonyLevelsData();
 
-  // State Formulir (Tanggal diinisialisasi ke tanggal piodalan atau hari ini zona WITA)
-  const [name, setName] = useState<string>('');
-  const [eventDate, setEventDate] = useState<string>(() =>
-    piodalanDate ? piodalanDate.slice(0, 10) : getTodayWITA()
+  const initialParts = parseAcaraDateParts(initialData?.event_at, piodalanDate);
+  const [name, setName] = useState<string>(() => initialData?.name || '');
+  const [eventDate, setEventDate] = useState<string>(() => initialParts.date);
+  const [eventTime, setEventTime] = useState<string>(() => initialParts.time);
+  const [levelId, setLevelId] = useState<number | ''>(() =>
+    initialData?.ceremony_level_id ?? initialData?.level_id ?? ''
   );
-  const [eventTime, setEventTime] = useState<string>('09:00');
-  const [levelId, setLevelId] = useState<number | ''>(2); // Default Madya (2)
-  const [picName, setPicName] = useState<string>('');
-  const [picPhone, setPicPhone] = useState<string>('');
-
-  // Sinkronisasi piodalanDate saat berubah dari luar (pola resmi React tanpa cascading renders)
-  const [prevDate, setPrevDate] = useState<string | undefined>(piodalanDate);
-  if (prevDate !== piodalanDate) {
-    setPrevDate(piodalanDate);
-    setEventDate(
-      piodalanDate ? piodalanDate.slice(0, 10) : getTodayWITA()
-    );
-  }
+  const [picName, setPicName] = useState<string>(() => initialData?.pic_name || '');
+  const [picPhone, setPicPhone] = useState<string>(() => initialData?.pic_phone || '');
 
   // Listener tombol Escape
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isCreating) {
+      if (e.key === 'Escape' && !isBusy) {
         onClose();
       }
     },
-    [onClose, isCreating]
+    [onClose, isBusy]
   );
 
   // Kunci scroll body saat modal aktif
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
-    } else {
-      document.body.style.overflow = '';
-    }
-
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.style.overflow = '';
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, handleKeyDown]);
-
-  if (!isOpen) return null;
+  }, [handleKeyDown]);
 
   // Submit Handler
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!name.trim()) {
+    const trimmedName = name.trim();
+    const trimmedPicName = picName.trim();
+    const trimmedPicPhone = picPhone.trim();
+
+    if (!trimmedName) {
       showAlert('Nama tahapan upacara wajib diisi!');
+      return;
+    }
+    if (trimmedName.length > 200) {
+      showAlert('Nama tahapan upacara maksimal 200 karakter.');
+      return;
+    }
+    if (trimmedPicName.length > 200) {
+      showAlert('Nama penanggung jawab maksimal 200 karakter.');
+      return;
+    }
+    if (trimmedPicPhone.length > 32) {
+      showAlert('Nomor kontak PIC maksimal 32 karakter.');
       return;
     }
     if (!eventDate) {
@@ -112,15 +109,19 @@ export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
     const eventAt = `${eventDate} ${timeString.length === 5 ? `${timeString}:00` : timeString}`;
 
     const payload: CreateAcaraPayload = {
-      name: name.trim(),
+      name: trimmedName,
       event_at: eventAt,
       level_id: levelId !== '' ? Number(levelId) : null,
-      pic_name: picName.trim() || undefined,
-      pic_phone: picPhone.trim() || undefined,
+      pic_name: trimmedPicName || undefined,
+      pic_phone: trimmedPicPhone || undefined,
     };
 
     try {
-      await createAcara(payload);
+      if (initialData) {
+        await updateAcara({ acaraId: initialData.id, payload });
+      } else {
+        await createAcara(payload);
+      }
       if (onSuccess) onSuccess();
       onClose();
     } catch {
@@ -138,7 +139,7 @@ export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
-        onClick={!isCreating ? onClose : undefined}
+        onClick={!isBusy ? onClose : undefined}
         aria-hidden="true"
       />
 
@@ -155,7 +156,7 @@ export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
                 id="acara-entry-modal-title"
                 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight"
               >
-                Tambah Tahapan Susunan Acara
+                {isEdit ? 'Edit Tahapan Susunan Acara' : 'Tambah Tahapan Susunan Acara'}
               </h2>
               <p className="text-xs text-slate-500 font-medium">
                 Piodalan siklus terpilih
@@ -166,7 +167,7 @@ export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            disabled={isCreating}
+            disabled={isBusy}
             aria-label="Tutup formulir acara"
             className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors flex items-center justify-center cursor-pointer disabled:opacity-50"
           >
@@ -189,9 +190,10 @@ export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
             <input
               id="acara-name"
               type="text"
+              maxLength={200}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              disabled={isCreating}
+              disabled={isBusy}
               required
               placeholder="Contoh: Upacara Melasti ke Segara"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-all bg-white"
@@ -214,7 +216,7 @@ export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
                 type="date"
                 value={eventDate}
                 onChange={(e) => setEventDate(e.target.value)}
-                disabled={isCreating}
+                disabled={isBusy}
                 required
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-all bg-slate-50/50"
               />
@@ -233,7 +235,7 @@ export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
                 type="time"
                 value={eventTime}
                 onChange={(e) => setEventTime(e.target.value)}
-                disabled={isCreating}
+                disabled={isBusy}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-all bg-slate-50/50"
               />
             </div>
@@ -252,13 +254,15 @@ export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
               id="acara-level"
               value={levelId}
               onChange={(e) => setLevelId(e.target.value === '' ? '' : Number(e.target.value))}
-              disabled={isCreating}
+              disabled={isBusy}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-all bg-white"
             >
-              <option value="">Belum ditentukan</option>
-              <option value="1">Nista (Kecil / Sederhana)</option>
-              <option value="2">Madya (Menengah / Standar)</option>
-              <option value="3">Utama (Ageng / Besar)</option>
+              <option value="">Tanpa tingkatan</option>
+              {ceremonyLevels.map((lvl) => (
+                <option key={lvl.id} value={lvl.id}>
+                  {lvl.name}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -275,9 +279,10 @@ export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
               <input
                 id="acara-pic"
                 type="text"
+                maxLength={200}
                 value={picName}
                 onChange={(e) => setPicName(e.target.value)}
-                disabled={isCreating}
+                disabled={isBusy}
                 placeholder="Contoh: Jero Mangku Wayan"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-all bg-white"
               />
@@ -294,9 +299,10 @@ export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
               <input
                 id="acara-phone"
                 type="tel"
+                maxLength={32}
                 value={picPhone}
                 onChange={(e) => setPicPhone(e.target.value)}
-                disabled={isCreating}
+                disabled={isBusy}
                 placeholder="Contoh: 08123456789"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-all bg-white"
               />
@@ -308,23 +314,23 @@ export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              disabled={isCreating}
+              disabled={isBusy}
               className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all cursor-pointer disabled:opacity-50"
             >
               Batal
             </button>
             <button
               type="submit"
-              disabled={isCreating}
+              disabled={isBusy}
               className="min-h-[42px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-[#0e9f90] hover:bg-[#0c8a7d] active:scale-95 transition-all shadow-xs cursor-pointer disabled:opacity-50"
             >
-              {isCreating ? (
+              {isBusy ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   <span>Menyimpan...</span>
                 </>
               ) : (
-                <span>Simpan Susunan Acara</span>
+                <span>{isEdit ? 'Simpan Perubahan' : 'Simpan Susunan Acara'}</span>
               )}
             </button>
           </div>
@@ -333,4 +339,9 @@ export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({
     </div>,
     document.body
   );
+};
+
+export const AcaraEntryModal: React.FC<AcaraEntryModalProps> = ({ isOpen, ...props }) => {
+  if (!isOpen) return null;
+  return <AcaraEntryModalBody key={props.initialData?.id ?? `create-${props.piodalanDate ?? ''}`} {...props} />;
 };

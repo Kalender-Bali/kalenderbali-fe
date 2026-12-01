@@ -9,15 +9,19 @@ const initialStyle: CardStyle = {
   textColor: '#0f172a', background: { kind: 'none' },
 };
 
-export default function RamalanSifatShareCardDialog({ options, trigger, onClose }: {
+export default function RamalanSifatShareCardDialog({ options, participantName, trigger, onClose }: {
   options: RamalanSifatOption[];
+  participantName?: string;
   trigger: HTMLButtonElement;
   onClose: () => void;
 }) {
   const [index, setIndex] = useState(0);
   const selected = options[index];
   // Mengganti pilar memperbarui konten tanpa menghapus pesan dan gaya editor.
-  const content = useMemo(() => buildRamalanSifatShareCard(selected), [selected]);
+  const content = useMemo(
+    () => buildRamalanSifatShareCard(selected, participantName),
+    [selected, participantName]
+  );
   const selector = options.length > 1 && (
     <div>
       <label htmlFor="ramalan-sifat-pilar" className="mb-1.5 block text-[11px] font-extrabold uppercase tracking-widest text-slate-400">Pilih pilar</label>

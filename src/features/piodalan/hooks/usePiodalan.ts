@@ -108,8 +108,8 @@ export function usePiodalanSearch(
   // Ambil data cache master seluruh 461 pura dari database resmi PostgreSQL
   const { data: puras = [], isLoading: isPurasLoading, error: purasError, refetch: refetchPuras } = useAllPuras();
 
-  // Tahun target pencarian (default tahun berjalan)
-  const targetYear = filter?.tahun ? Number(filter.tahun) : new Date().getFullYear();
+  // Tahun target pencarian (default tahun berjalan WITA)
+  const targetYear = filter?.tahun ? Number(filter.tahun) : Number(getTodayWITA().slice(0, 4));
 
   // Ambil data kalender 365 hari tahun target untuk mesin komputasi pencocokan hybrid deterministik
   const { data: kalenderData = [], isLoading: isKalenderLoading, error: kalenderError, refetch: refetchKalender } = useReadQuery({
