@@ -96,8 +96,11 @@ export function useKomunitasMutations(id?: number) {
       client.invalidateQueries({ queryKey: ['komunitas'] }),
       client.invalidateQueries({ queryKey: ['pura', 'detail'] }),
       client.invalidateQueries({ queryKey: ['piodalan', 'puras'] }),
-      ...(id ? [client.invalidateQueries({ queryKey: ['pura', 'finance', 'entries', String(id)] }),
-        client.invalidateQueries({ queryKey: ['pura', 'finance', 'summary', String(id)] })] : []),
+      ...(id ? [
+        client.invalidateQueries({ queryKey: ['pura', 'finance', 'entries', String(id)] }),
+        client.invalidateQueries({ queryKey: ['pura', 'finance', 'summary', String(id)] }),
+        client.invalidateQueries({ queryKey: ['finance-book', String(id)] }),
+      ] : []),
     ]);
   };
   // Mutation tidak diulang otomatis; 403 juga menyegarkan mapping yang mungkin sudah dicabut.

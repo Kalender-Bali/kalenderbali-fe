@@ -166,6 +166,18 @@ export interface ResetPasswordResponse {
   message: string;
 }
 
+/**
+ * Payload ubah kata sandi pengguna aktif untuk endpoint PUT /api/v1/users/password
+ */
+export interface ChangePasswordRequest {
+  old_password: string;
+  new_password: string;
+}
+
+export interface ChangePasswordResponse {
+  message: string;
+}
+
 // ==============================================================================
 // 5. AUTENTIKASI GOOGLE OAUTH 2.0
 // ==============================================================================

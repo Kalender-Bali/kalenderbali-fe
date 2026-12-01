@@ -35,11 +35,15 @@ interface WarigaPersonalDayDetailModalProps {
   onClose: () => void;
   item: WarigaPersonalItem | null;
   identitas: IdentitasKelahiran;
+  uripGabungan?: number;
+  participantCount?: number;
 }
 
 export const WarigaPersonalDayDetailModal: React.FC<
   WarigaPersonalDayDetailModalProps
-> = ({ isOpen, onClose, item, identitas }) => {
+> = ({ isOpen, onClose, item, identitas, uripGabungan, participantCount = 1 }) => {
+  const effectiveUripKelahiran = uripGabungan ?? identitas.total_urip_kelahiran;
+  const isMulti = participantCount > 1;
   // -------------------------------------------------------------------------
   // BLOK 1: AKSESIBILITAS: LISTENER TOMBOL ESCAPE & KUNCI OVERFLOW BODY
   // -------------------------------------------------------------------------
@@ -47,7 +51,13 @@ export const WarigaPersonalDayDetailModal: React.FC<
   // Draf terikat pada hasil dan identitas yang dipilih, termasuk saat tanggalnya sama.
   const activeShare = isOpen && share?.item === item && share?.identitas === identitas ? share : null;
   if (share && !activeShare) setShare(null);
-  const card = useMemo(() => activeShare ? buildWarigaPersonalShareCard(activeShare.item, activeShare.identitas.total_urip_kelahiran) : null, [activeShare]);
+  const card = useMemo(
+    () =>
+      activeShare
+        ? buildWarigaPersonalShareCard(activeShare.item, effectiveUripKelahiran, participantCount)
+        : null,
+    [activeShare, effectiveUripKelahiran, participantCount]
+  );
   const closeShare = () => setShare(null);
   const dismissDetail = useEffectEvent(() => onClose());
 
@@ -172,9 +182,13 @@ export const WarigaPersonalDayDetailModal: React.FC<
 
             <div className="space-y-2 text-xs text-slate-600">
               <div className="flex items-center justify-between py-1 border-b border-slate-200/60">
-                <span>Total Urip Kelahiran ({identitas.wewaran.saptawara} + {identitas.wewaran.pancawara})</span>
+                <span>
+                  {isMulti
+                    ? `Urip Gabungan (${participantCount} Peserta)`
+                    : `Total Urip Kelahiran (${identitas.wewaran.saptawara} + ${identitas.wewaran.pancawara})`}
+                </span>
                 <span className="font-extrabold text-[#0f172a] tabular-nums">
-                  {identitas.total_urip_kelahiran}
+                  {effectiveUripKelahiran}
                 </span>
               </div>
 
@@ -186,7 +200,7 @@ export const WarigaPersonalDayDetailModal: React.FC<
               </div>
 
               <div className="flex items-center justify-between py-1 border-b border-slate-200/60">
-                <span>Total Urip Kumulatif ({identitas.total_urip_kelahiran} + {item.total_urip_hari})</span>
+                <span>Total Urip Kumulatif ({effectiveUripKelahiran} + {item.total_urip_hari})</span>
                 <span className="font-extrabold text-[#0f766e] tabular-nums text-sm">
                   {item.total_urip_kumulatif}
                 </span>

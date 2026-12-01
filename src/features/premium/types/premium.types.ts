@@ -160,6 +160,6 @@ export interface BenefitCardItem {
   id: string;
   title: string;
   description: string;
-  category: 'kalender' | 'wariga' | 'pura' | 'garis-hidup';
+  category: 'kalender' | 'wariga' | 'pura' | 'garis-hidup' | 'chatbot';
   badge: string;
 }

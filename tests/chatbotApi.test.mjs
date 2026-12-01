@@ -16,10 +16,28 @@ test('sendChat sends the current token and operation once', async () => {
   const result = await sendChat(4, 'operation-1', 'Halo', new AbortController().signal, () => {});
   assert.equal(result.answer, 'Halo'); assert.equal(count, 1);
 });
-test('sendChat surfaces premium and quota errors', async () => {
+test('sendChat surfaces pro, premium and quota errors', async () => {
   useAuthStore.getState().login({ id:'1', name:'A', email:'a@b.c', role:'user' }, 'access');
-  globalThis.fetch = async () => new Response(JSON.stringify({ code:'PREMIUM_REQUIRED', error:'Premium diperlukan' }), { status:403, headers:{'Content-Type':'application/json'} });
-  await assert.rejects(sendChat(1, 'operation-1', 'Halo', new AbortController().signal, () => {}), error => error.code === 'PREMIUM_REQUIRED' && error.message === 'Premium diperlukan');
+  globalThis.fetch = async () => new Response(JSON.stringify({ code:'PRO_REQUIRED', error:'Paket Pro diperlukan' }), { status:403, headers:{'Content-Type':'application/json'} });
+  await assert.rejects(sendChat(1, 'operation-1', 'Halo', new AbortController().signal, () => {}), error => error.code === 'PRO_REQUIRED' && error.message === 'Paket Pro diperlukan');
+});
+
+test('saveSettings sends only maintenance and pro_window_tokens', async () => {
+  let captured;
+  const previousAdapter = apiClient.defaults.adapter;
+  apiClient.defaults.adapter = async config => {
+    captured = config;
+    return { data: { data: { maintenance: false, pro_window_tokens: 30000 } }, status: 200, statusText: 'OK', headers: {}, config };
+  };
+  try {
+    const saved = await chatApi.saveSettings({ maintenance: false, pro_window_tokens: 30000, extra_field: 999 });
+    assert.equal(captured.method, 'put');
+    assert.equal(captured.url, '/admin/chat/settings');
+    assert.deepEqual(JSON.parse(captured.data), { maintenance: false, pro_window_tokens: 30000 });
+    assert.deepEqual(saved, { maintenance: false, pro_window_tokens: 30000 });
+  } finally {
+    apiClient.defaults.adapter = previousAdapter;
+  }
 });
 
 test('SSE refreshes a rejected access token once and keeps the operation ID', async () => {

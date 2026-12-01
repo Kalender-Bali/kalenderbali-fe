@@ -43,5 +43,13 @@ export const PREMIUM_BENEFITS: BenefitCardItem[] = [
     description:
       'Akses pemetaan siklus rezeki dan perjalanan hidup 6-tahunan multi-peserta keluarga secara lengkap dengan grafik perbandingan interaktif.',
   },
+  {
+    id: 'chatbot',
+    category: 'chatbot',
+    badge: 'Khusus Pro',
+    title: 'Asisten AI Kalender Bali',
+    description:
+      'Tanya jawab interaktif seputar istilah Wariga, Dewasa Ayu, Hari Raya, dan Kalender Bali dengan kuota token jendela 5 jam khusus untuk Member Pro.',
+  },
 ];
 

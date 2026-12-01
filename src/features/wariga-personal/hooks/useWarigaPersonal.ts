@@ -11,75 +11,152 @@ import type {
   WarigaPersonalResponse,
   WarigaFilterType,
   PadewasanItem,
+  WarigaParticipantInput,
+  WarigaParticipantIdentity,
 } from '../types/warigaPersonal.types';
 import { getTodayWITA } from '@/features/kalender/utils/calendarUtils';
 
+export const MAX_WARIGA_PARTICIPANTS = 5;
 const PRIVATE_KEYS = ['tgl_lahir', 'sebelum_jam_6'] as const;
 
-function readLegacyInput(params: URLSearchParams) {
+let participantSeq = 0;
+export function createWarigaParticipant(
+  partial?: Partial<Omit<WarigaParticipantInput, 'id'>>
+): WarigaParticipantInput {
   return {
-    birthDate: params.get('tgl_lahir') ?? '',
-    beforeSix: params.get('sebelum_jam_6') === 'true',
+    id: `wariga-peserta-${++participantSeq}`,
+    nama: partial?.nama ?? '',
+    tanggal_lahir: partial?.tanggal_lahir ?? '',
+    sebelum_jam_6: partial?.sebelum_jam_6 ?? false,
   };
 }
 
-/**
- * ============================================================================
- * CUSTOM HOOK: useWarigaPersonal
- * ============================================================================
- * Hook orkestrator terpusat untuk mengelola fitur Wariga Personal:
- *  1. Server State via TanStack Query (staleTime 30 menit, RAM cache 24 jam).
- *  2. Data kelahiran disimpan dalam memori halaman, bulan dan tahun kalender di URL.
- *  3. Client-Side Instant Filtering (Semua, Guru, Ratu, Lara, Pati, Baik, Buruk).
- *  4. Navigasi Bulan Reaktif (< Prev, Next >, Reset Today).
- *  5. State Pengendali Dialog Modal (Wariga Tanggal Lahir, Dewasa Tanggal Lahir, Detail Tanggal).
- * ============================================================================
- */
+interface WarigaPrivateState {
+  entries: WarigaParticipantInput[];
+}
+
+function readLegacyInput(params: URLSearchParams): WarigaPrivateState {
+  const birthDate = params.get('tgl_lahir') ?? '';
+  const beforeSix = params.get('sebelum_jam_6') === 'true';
+  if (!birthDate) {
+    return { entries: [] };
+  }
+  return {
+    entries: [
+      {
+        id: 'wariga-peserta-legacy-1',
+        nama: '',
+        tanggal_lahir: birthDate,
+        sebelum_jam_6: beforeSix,
+      },
+    ],
+  };
+}
+
+export function validateWarigaParticipants(
+  entries: WarigaParticipantInput[],
+  year: number,
+  todayWITA: string = getTodayWITA()
+): { valid: true } | { valid: false; error: string } {
+  if (!entries.length) {
+    return { valid: false, error: 'Tambahkan minimal 1 peserta.' };
+  }
+  if (entries.length > MAX_WARIGA_PARTICIPANTS) {
+    return { valid: false, error: `Maksimal ${MAX_WARIGA_PARTICIPANTS} peserta dapat dihitung sekaligus.` };
+  }
+
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i];
+    const label = entry.nama.trim() || `Peserta ${i + 1}`;
+    const isoDate = entry.tanggal_lahir.trim();
+
+    if (!isoDate) {
+      return { valid: false, error: `Tanggal lahir ${label} wajib diisi.` };
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+      return { valid: false, error: `Format tanggal lahir ${label} harus dd/mm/yyyy.` };
+    }
+
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dateObj = new Date(y, m - 1, d);
+    if (
+      dateObj.getFullYear() !== y ||
+      dateObj.getMonth() !== m - 1 ||
+      dateObj.getDate() !== d
+    ) {
+      return { valid: false, error: `Tanggal lahir ${label} tidak valid secara kalender.` };
+    }
+
+    if (y < 1970) {
+      return { valid: false, error: `Tahun lahir ${label} minimal 1970.` };
+    }
+
+    if (isoDate > todayWITA) {
+      return { valid: false, error: `Tanggal lahir ${label} tidak boleh di masa depan.` };
+    }
+  }
+
+  if (!Number.isInteger(year) || year < 1970 || year > 2100) {
+    return { valid: false, error: 'Tahun target pencarian harus berada di antara 1970 hingga 2100.' };
+  }
+
+  return { valid: true };
+}
+
 export function useWarigaPersonal() {
   const authScope = useAuthQueryScope();
-  const [input, setInput, searchParams, setSearchParams] = usePrivateSearchParams(PRIVATE_KEYS, readLegacyInput);
+  const [input, setInput, searchParams, setSearchParams] = usePrivateSearchParams(
+    PRIVATE_KEYS,
+    readLegacyInput
+  );
 
-  // -------------------------------------------------------------------------
-  // BLOK 1: RESOLUSI PARAMETER AWAL DARI URL & DEFAULT HARI INI (WITA)
-  // -------------------------------------------------------------------------
-  const todayWITA = getTodayWITA(); // "YYYY-MM-DD" dalam zona waktu Asia/Makassar
+  const todayWITA = getTodayWITA();
   const [currentYearStr, currentMonthStr] = todayWITA.split('-');
   const defaultYear = parseInt(currentYearStr, 10);
   const defaultMonth = parseInt(currentMonthStr, 10);
 
-  const { birthDate: queryTglLahir, beforeSix: querySebelumJam6 } = input;
+  const submittedEntries = input.entries;
+  const queryTglLahir = submittedEntries[0]?.tanggal_lahir ?? '';
+  const querySebelumJam6 = submittedEntries[0]?.sebelum_jam_6 ?? false;
   const queryBulan = parseInt(searchParams.get('bulan') || '', 10) || defaultMonth;
   const queryTahun = parseInt(searchParams.get('tahun') || '', 10) || defaultYear;
 
-  // -------------------------------------------------------------------------
-  // BLOK 2: LOCAL STATE UNTUK FILTER, SELEKSI TANGGAL, & MODAL POP-UP
-  // -------------------------------------------------------------------------
-  // Filter status wariga lokal (Client-Side filtering 0ms latency)
+  const [formEntries, setFormEntries] = useState<WarigaParticipantInput[]>(() =>
+    submittedEntries.length > 0 ? submittedEntries : [createWarigaParticipant()]
+  );
+
   const [filterType, setFilterType] = useState<WarigaFilterType>('all');
-
-  // Tanggal yang sedang diklik pada matriks kalender
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-
-  // Status buka/tutup modal dialog
+  const [activeParticipantIndex, setActiveParticipantIndex] = useState<number>(0);
   const [isWarigaModalOpen, setIsWarigaModalOpen] = useState(false);
   const [isDewasaModalOpen, setIsDewasaModalOpen] = useState(false);
 
-  // -------------------------------------------------------------------------
-  // BLOK 3: QUERY UTAMA WARIGA PERSONAL (TANSTACK QUERY)
-  // -------------------------------------------------------------------------
-  // Query hanya dieksekusi jika parameter tanggal_lahir valid dan berformat YYYY-MM-DD
-  const isBirthDateValid = Boolean(
-    queryTglLahir && /^\d{4}-\d{2}-\d{2}$/.test(queryTglLahir)
+  const isBirthDateValid =
+    submittedEntries.length > 0 &&
+    submittedEntries.length <= MAX_WARIGA_PARTICIPANTS &&
+    submittedEntries.every((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.tanggal_lahir));
+
+  const serializedEntries = useMemo(
+    () =>
+      JSON.stringify(
+        submittedEntries.map((e) => [e.nama.trim(), e.tanggal_lahir, Boolean(e.sebelum_jam_6)])
+      ),
+    [submittedEntries]
   );
 
   const queryPayload: WarigaPersonalRequest = useMemo(
     () => ({
-      tanggal_lahir: queryTglLahir,
-      sebelum_jam_6: querySebelumJam6,
+      tanggal_lahir: submittedEntries[0]?.tanggal_lahir ?? '',
+      sebelum_jam_6: submittedEntries[0]?.sebelum_jam_6 ?? false,
+      peserta: submittedEntries.map((entry) => ({
+        ...(entry.nama.trim() ? { nama: entry.nama.trim() } : {}),
+        tanggal_lahir: entry.tanggal_lahir,
+        sebelum_jam_6: Boolean(entry.sebelum_jam_6),
+      })),
       bulan_target: queryBulan,
       tahun_target: queryTahun,
     }),
-    [queryTglLahir, querySebelumJam6, queryBulan, queryTahun]
+    [submittedEntries, queryBulan, queryTahun]
   );
 
   const {
@@ -90,34 +167,38 @@ export function useWarigaPersonal() {
     error,
     refetch,
   } = useReadQuery<WarigaPersonalResponse, Error>({
-    queryKey: [
-      'wariga-personal',
-      queryTglLahir,
-      querySebelumJam6,
-      queryBulan,
-      queryTahun,
-      authScope,
-    ],
+    queryKey: ['wariga-personal', serializedEntries, queryBulan, queryTahun, authScope],
     meta: { authScoped: true },
     queryFn: () => searchWarigaPersonal(queryPayload),
     enabled: isBirthDateValid,
-    staleTime: 0, // Hak premium diperiksa ulang saat halaman dibuka.
+    staleTime: 0,
     gcTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: true,
   });
 
-  // -------------------------------------------------------------------------
-  // BLOK 4: QUERY PADEWASAN TANGGAL LAHIR (UNTUK MODAL DEWASA KELAHIRAN)
-  // -------------------------------------------------------------------------
-  // Gunakan tanggal efektif dari hasil backend yang cocok dengan input aktif.
-  // Jangan memakai tanggal sipil sebagai fallback ketika hasil belum tersedia.
-  const identity = data?.identitas_kelahiran;
-  const calendarBirthDate = identity?.tanggal_lahir_sipil === queryTglLahir
-    && identity.sebelum_jam_6 === querySebelumJam6
-    ? identity.tanggal_lahir_kalender
-    : '';
+  // Identitas peserta aktif untuk Modal Wariga & Dewasa Tanggal Lahir
+  const safeParticipantIndex =
+    activeParticipantIndex >= 0 && activeParticipantIndex < submittedEntries.length
+      ? activeParticipantIndex
+      : 0;
+  const activeSubmitted = submittedEntries[safeParticipantIndex];
+  const activeParticipantIdentity: WarigaParticipantIdentity | undefined =
+    data?.peserta && data.peserta[safeParticipantIndex]
+      ? data.peserta[safeParticipantIndex]
+      : safeParticipantIndex === 0
+        ? data?.identitas_kelahiran
+        : undefined;
 
-  // Mengambil padewasan pada tanggal efektif yang sama dengan weton utama.
+  const calendarBirthDate =
+    activeParticipantIdentity &&
+    activeSubmitted &&
+    activeParticipantIdentity.tanggal_lahir_sipil === activeSubmitted.tanggal_lahir &&
+    activeParticipantIdentity.sebelum_jam_6 === activeSubmitted.sebelum_jam_6
+      ? activeParticipantIdentity.tanggal_lahir_kalender
+      : '';
+
+  const activeBirthDate = activeSubmitted?.tanggal_lahir ?? '';
+
   const {
     data: dewasaKelahiran = [],
     isLoading: isDewasaLoading,
@@ -128,13 +209,9 @@ export function useWarigaPersonal() {
     queryKey: ['dewasa-kelahiran', calendarBirthDate],
     queryFn: () => fetchDewasaKelahiran(calendarBirthDate),
     enabled: isDewasaModalOpen && Boolean(calendarBirthDate),
-    staleTime: 1000 * 60 * 60 * 24, // Data permanen di-cache 24 jam
+    staleTime: 1000 * 60 * 60 * 24,
   });
 
-  // -------------------------------------------------------------------------
-  // BLOK 5: CLIENT-SIDE FILTERING HASIL HARIAN (ZERO LATENCY)
-  // -------------------------------------------------------------------------
-  // Menyaring daftar hasil tanggal berdasarkan filter yang dipilih pengguna
   const filteredHasil = useMemo(() => {
     const items = data?.hasil || [];
     if (filterType === 'all') return items;
@@ -146,75 +223,114 @@ export function useWarigaPersonal() {
     });
   }, [data?.hasil, filterType]);
 
-  // Butir evaluasi untuk tanggal yang sedang dipilih
   const selectedItem = useMemo(() => {
     if (!selectedDate || !data?.hasil) return null;
     return data.hasil.find((item) => item.tanggal === selectedDate) || null;
   }, [selectedDate, data]);
 
-  // -------------------------------------------------------------------------
-  // BLOK 6: SINKRONISASI AKSI PENGGUNA KE URL QUERY PARAMS
-  // -------------------------------------------------------------------------
-  /**
-   * Mengirimkan pencarian baru dan membuka bulan target di kalender.
-   */
+  // Manajemen peserta form
+  const tambahPeserta = useCallback(() => {
+    setFormEntries((prev) =>
+      prev.length >= MAX_WARIGA_PARTICIPANTS ? prev : [...prev, createWarigaParticipant()]
+    );
+  }, []);
+
+  const hapusPeserta = useCallback((index: number) => {
+    setFormEntries((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));
+  }, []);
+
+  const updatePeserta = useCallback(
+    <K extends keyof Omit<WarigaParticipantInput, 'id'>>(
+      index: number,
+      field: K,
+      value: WarigaParticipantInput[K]
+    ) => {
+      setFormEntries((prev) =>
+        prev.map((item, i) => (i === index ? { ...item, [field]: value } : item))
+      );
+    },
+    []
+  );
+
+  const resetSearch = useCallback(() => {
+    setFormEntries([createWarigaParticipant()]);
+    setFilterType('all');
+    setSelectedDate(null);
+    setActiveParticipantIndex(0);
+    setInput({ entries: [] });
+  }, [setInput]);
+
+  // Mendukung submit multi-peserta maupun tanda tangan lama (single-peserta) untuk kompatibilitas tes.
   const handleSubmitSearch = useCallback(
     (
-      birthDate: string,
-      sebelumJam6: boolean,
-      bulanTarget: number,
-      tahunTarget: number
+      entriesOrBirthDate: WarigaParticipantInput[] | string,
+      bulanOrSebelumJam6: number | boolean,
+      tahunOrBulan: number,
+      maybeTahun?: number
     ) => {
+      let nextEntries: WarigaParticipantInput[];
+      let bulanTarget: number;
+      let tahunTarget: number;
+
+      if (Array.isArray(entriesOrBirthDate)) {
+        nextEntries = entriesOrBirthDate.map((entry) => ({
+          ...entry,
+          nama: entry.nama.trim(),
+          tanggal_lahir: entry.tanggal_lahir.trim(),
+          sebelum_jam_6: Boolean(entry.sebelum_jam_6),
+        }));
+        bulanTarget = Number(bulanOrSebelumJam6);
+        tahunTarget = Number(tahunOrBulan);
+      } else {
+        nextEntries = [
+          createWarigaParticipant({
+            tanggal_lahir: entriesOrBirthDate,
+            sebelum_jam_6: Boolean(bulanOrSebelumJam6),
+          }),
+        ];
+        bulanTarget = Number(tahunOrBulan);
+        tahunTarget = Number(maybeTahun ?? defaultYear);
+      }
+
       const nextParams = new URLSearchParams(searchParams);
       nextParams.set('bulan', String(bulanTarget));
       nextParams.set('tahun', String(tahunTarget));
       startTransition(() => {
-        setInput({ birthDate, beforeSix: sebelumJam6 });
+        setActiveParticipantIndex(0);
+        setSelectedDate(null);
+        setInput({ entries: nextEntries });
         setSearchParams(nextParams);
       });
     },
-    [searchParams, setInput, setSearchParams]
+    [defaultYear, searchParams, setInput, setSearchParams]
   );
 
-  /**
-   * Navigasi ke bulan sebelumnya
-   */
   const handlePrevMonth = useCallback(() => {
     let nextMonth = queryBulan - 1;
     let nextYear = queryTahun;
-
     if (nextMonth < 1) {
       nextMonth = 12;
       nextYear -= 1;
     }
-
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('bulan', String(nextMonth));
     nextParams.set('tahun', String(nextYear));
     setSearchParams(nextParams);
   }, [queryBulan, queryTahun, searchParams, setSearchParams]);
 
-  /**
-   * Navigasi ke bulan berikutnya
-   */
   const handleNextMonth = useCallback(() => {
     let nextMonth = queryBulan + 1;
     let nextYear = queryTahun;
-
     if (nextMonth > 12) {
       nextMonth = 1;
       nextYear += 1;
     }
-
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('bulan', String(nextMonth));
     nextParams.set('tahun', String(nextYear));
     setSearchParams(nextParams);
   }, [queryBulan, queryTahun, searchParams, setSearchParams]);
 
-  /**
-   * Reset navigasi ke bulan dan tahun hari ini
-   */
   const handleResetToday = useCallback(() => {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('bulan', String(defaultMonth));
@@ -222,28 +338,39 @@ export function useWarigaPersonal() {
     setSearchParams(nextParams);
   }, [defaultMonth, defaultYear, searchParams, setSearchParams]);
 
-  // -------------------------------------------------------------------------
-  // BLOK 7: HANDLER SELEKSI TANGGAL & MODAL DIALOG
-  // -------------------------------------------------------------------------
   const handleSelectDate = useCallback((dateString: string) => {
     setSelectedDate(dateString);
-  }, [setSelectedDate]);
+  }, []);
 
   const handleCloseDetailModal = useCallback(() => {
     setSelectedDate(null);
-  }, [setSelectedDate]);
+  }, []);
 
-  const openWarigaModal = useCallback(() => setIsWarigaModalOpen(true), [setIsWarigaModalOpen]);
-  const closeWarigaModal = useCallback(() => setIsWarigaModalOpen(false), [setIsWarigaModalOpen]);
+  const openWarigaModal = useCallback((participantIndex = 0) => {
+    setActiveParticipantIndex(participantIndex);
+    setIsWarigaModalOpen(true);
+  }, []);
+  const closeWarigaModal = useCallback(() => setIsWarigaModalOpen(false), []);
 
-  const openDewasaModal = useCallback(() => setIsDewasaModalOpen(true), [setIsDewasaModalOpen]);
-  const closeDewasaModal = useCallback(() => setIsDewasaModalOpen(false), [setIsDewasaModalOpen]);
+  const openDewasaModal = useCallback((participantIndex = 0) => {
+    setActiveParticipantIndex(participantIndex);
+    setIsDewasaModalOpen(true);
+  }, []);
+  const closeDewasaModal = useCallback(() => setIsDewasaModalOpen(false), []);
 
-  // -------------------------------------------------------------------------
-  // BLOK 8: RETURN API SURFACE LENGKAP & BERSIH
-  // -------------------------------------------------------------------------
   return {
-    // Parameter pencarian aktif
+    // Multi-peserta form & submitted state
+    formEntries,
+    submittedEntries,
+    tambahPeserta,
+    hapusPeserta,
+    updatePeserta,
+    resetSearch,
+    activeParticipantIndex: safeParticipantIndex,
+    activeParticipantIdentity,
+    activeBirthDate,
+
+    // Parameter pencarian aktif (kompatibel tunggal & multi)
     queryTglLahir,
     calendarBirthDate,
     querySebelumJam6,
@@ -291,4 +418,3 @@ export function useWarigaPersonal() {
     refetchDewasa,
   };
 }
-

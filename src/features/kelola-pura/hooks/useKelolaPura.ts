@@ -295,7 +295,8 @@ export function useFinanceMutations(puraId: number | string) {
   // Invalidate seluruh query keuangan untuk pura ini
   const invalidateAllFinance = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['pura', 'finance'] });
-  }, [queryClient]);
+    queryClient.invalidateQueries({ queryKey: ['finance-book', String(puraId)] });
+  }, [queryClient, puraId]);
 
   // Mutasi 1: Tambah Transaksi Kas Baru
   const createMutation = useMutation({
@@ -370,6 +371,12 @@ export function usePuraSubmissions(puraId: string | number, isAdmin: boolean) {
     onSuccess: async (_, { submission, approve }) => {
       showAlert(approve ? 'Usulan disetujui.' : 'Usulan ditolak.');
       if (!approve) return;
+      if (submission.kind === 'finance') {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['pura', 'finance'] }),
+          queryClient.invalidateQueries({ queryKey: ['finance-book', String(puraId)] }),
+        ]);
+      }
       if (submission.kind === 'piodalan') {
         await queryClient.invalidateQueries({ queryKey: ['pura', 'piodalans', String(puraId)] });
       }

@@ -103,6 +103,27 @@ export interface IdentitasKelahiran {
   wariga_lengkap?: ElemenWarigaLengkap;
 }
 
+export interface WarigaParticipantInput {
+  /** Key stabil khusus sisi klien untuk daftar input peserta */
+  id: string;
+  /** Nama peserta (opsional) */
+  nama: string;
+  /** Tanggal lahir ISO YYYY-MM-DD (atau teks sementara di form) */
+  tanggal_lahir: string;
+  /** Penanda lahir sebelum pukul 06.00 WITA */
+  sebelum_jam_6: boolean;
+}
+
+export interface WarigaPesertaRequestItem {
+  nama?: string;
+  tanggal_lahir: string;
+  sebelum_jam_6: boolean;
+}
+
+export interface WarigaParticipantIdentity extends IdentitasKelahiran {
+  nama?: string;
+}
+
 // ----------------------------------------------------------------------------
 // BLOK 3: METADATA PERIODE & STATISTIK BULANAN
 // ----------------------------------------------------------------------------
@@ -190,10 +211,12 @@ export interface WarigaPersonalItem {
  * Dikirim via POST /api/v1/search/wariga-personal
  */
 export interface WarigaPersonalRequest {
-  /** Tanggal lahir Masehi (format YYYY-MM-DD, Wajib) */
-  tanggal_lahir: string;
+  /** Tanggal lahir Masehi (format YYYY-MM-DD, wajib jika peserta kosong) */
+  tanggal_lahir?: string;
   /** Waktu lahir sebelum 06.00 WITA (Default: false) */
   sebelum_jam_6?: boolean;
+  /** Daftar peserta (1 s.d. 5 orang) untuk evaluasi Wariga Personal gabungan */
+  peserta?: WarigaPesertaRequestItem[];
   /** Bulan Masehi yang dicari (1 s.d. 12) */
   bulan_target: number;
   /** Tahun Masehi yang dicari (contoh: 2026) */
@@ -209,6 +232,9 @@ export interface WarigaPersonalRequest {
  */
 export interface WarigaPersonalResponse {
   identitas_kelahiran: IdentitasKelahiran;
+  peserta?: WarigaParticipantIdentity[];
+  total_urip_peserta?: number;
+  urip_gabungan?: number;
   periode: PeriodeInfo;
   ringkasan_statistik: RingkasanStatistik;
   rekomendasi_hari_terbaik: RekomendasiHari[];

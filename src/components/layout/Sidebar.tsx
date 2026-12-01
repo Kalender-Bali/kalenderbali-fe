@@ -109,7 +109,7 @@ export default function Sidebar({ sidebarRef }: { sidebarRef: RefObject<HTMLElem
    */
   const secondaryNavItems: NavItem[] = [
     { to: '/pengingat', label: 'Pengingat', icon: BellRing },
-    { to: '/chatbot', label: 'Asisten Pintar', icon: Bot },
+    { to: '/chatbot', label: 'Asisten Pintar', icon: Bot, badge: 'Pro' },
     { to: '/kelola-pura', label: 'Kelola Pura', icon: Landmark },
     // Komunitas memiliki direktori dan buku kas tersendiri meskipun memakai API Pura.
     { to: '/komunitas', label: 'Komunitas', icon: Users },
@@ -229,7 +229,19 @@ export default function Sidebar({ sidebarRef }: { sidebarRef: RefObject<HTMLElem
                   }
                 >
                   <Icon size={20} className="shrink-0" />
-                  {!isCollapsed && <span className="truncate">{item.label}</span>}
+                  {!isCollapsed && (
+                    <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                      <span className="truncate">{item.label}</span>
+                      {item.badge && (
+                        <span
+                          data-nav-badge="true"
+                          className="shrink-0 rounded-full border border-teal-200/80 bg-teal-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-teal-700 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300"
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </span>
+                  )}
 
                   {/* Floating Tooltip saat Desktop Collapsed (AGENTS.md Bagian 5.3) */}
                   {isCollapsed && (
@@ -331,7 +343,19 @@ export default function Sidebar({ sidebarRef }: { sidebarRef: RefObject<HTMLElem
                   }}
                 >
                   <Icon size={20} className="shrink-0" />
-                  {!isCollapsed && <span className="truncate">{item.label}</span>}
+                  {!isCollapsed && (
+                    <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                      <span className="truncate">{item.label}</span>
+                      {item.badge && (
+                        <span
+                          data-nav-badge="true"
+                          className="shrink-0 rounded-full border border-teal-200/80 bg-teal-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-teal-700 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300"
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </span>
+                  )}
 
                   {/* Tooltip collapsed */}
                   {isCollapsed && (

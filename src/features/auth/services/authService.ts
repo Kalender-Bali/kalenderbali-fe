@@ -15,6 +15,8 @@ import type {
   VerifyResetCodeResponse,
   ResetPasswordRequest,
   ResetPasswordResponse,
+  ChangePasswordRequest,
+  ChangePasswordResponse,
   GoogleLoginRequest,
   GoogleLoginResponse,
   GoogleRegisterRequest,
@@ -212,6 +214,18 @@ export const authService = {
   // Simpan kedua field profil yang diterima backend.
   async updateProfile(payload: { name: string; phone: string }): Promise<void> {
     await apiClient.put('/users/profile', payload);
+  },
+
+  /**
+   * Mengubah kata sandi akun yang sedang login (Backend Go mencabut semua sesi lama)
+   * Endpoint: PUT /api/v1/users/password
+   */
+  async changePassword(payload: ChangePasswordRequest): Promise<ChangePasswordResponse> {
+    const response = await apiClient.put<ChangePasswordResponse>('/users/password', {
+      old_password: payload.old_password,
+      new_password: payload.new_password,
+    });
+    return response.data;
   },
 
   /**

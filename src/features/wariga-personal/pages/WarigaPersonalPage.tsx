@@ -39,10 +39,17 @@ import { AlertCircle, CalendarSearch } from 'lucide-react';
 
 export default function WarigaPersonalPage() {
   const {
+    // Multi-peserta form & peserta aktif
+    formEntries,
+    tambahPeserta,
+    hapusPeserta,
+    updatePeserta,
+    resetSearch,
+    activeParticipantIdentity,
+    activeBirthDate,
+
     // Parameter URL
-    queryTglLahir,
     calendarBirthDate,
-    querySebelumJam6,
     queryBulan,
     queryTahun,
     isBirthDateValid,
@@ -112,11 +119,14 @@ export default function WarigaPersonalPage() {
       {/* 2. FORM CARD INPUT PENCARIAN WARIGA PERSONAL                        */}
       {/* =================================================================== */}
       <WarigaPersonalForm
-        initialBirthDate={queryTglLahir}
-        initialSebelumJam6={querySebelumJam6}
+        entries={formEntries}
         initialMonth={queryBulan}
         initialYear={queryTahun}
+        onAddParticipant={tambahPeserta}
+        onRemoveParticipant={hapusPeserta}
+        onUpdateParticipant={updatePeserta}
         onSubmit={handleSubmitSearch}
+        onReset={resetSearch}
         isLoading={isLoading || isFetching}
       />
 
@@ -234,6 +244,9 @@ export default function WarigaPersonalPage() {
             <div className="lg:col-span-4">
               <WarigaPersonalSidebar
                 identitas={data.identitas_kelahiran}
+                peserta={data.peserta}
+                totalUripPeserta={data.total_urip_peserta}
+                uripGabungan={data.urip_gabungan}
                 statistik={data.ringkasan_statistik}
                 filterType={filterType}
                 onFilterChange={setFilterType}
@@ -268,6 +281,8 @@ export default function WarigaPersonalPage() {
           onClose={handleCloseDetailModal}
           item={selectedItem}
           identitas={data.identitas_kelahiran}
+          uripGabungan={data.urip_gabungan}
+          participantCount={data.peserta?.length || 1}
         />
       )}
 
@@ -277,9 +292,9 @@ export default function WarigaPersonalPage() {
       <WarigaTanggalLahirModal
         isOpen={isWarigaModalOpen}
         onClose={closeWarigaModal}
-        birthDate={queryTglLahir}
+        birthDate={activeBirthDate}
         calendarBirthDate={calendarBirthDate}
-        identitasKelahiran={data?.identitas_kelahiran}
+        identitasKelahiran={activeParticipantIdentity ?? data?.identitas_kelahiran}
       />
 
       {/* =================================================================== */}
@@ -288,7 +303,7 @@ export default function WarigaPersonalPage() {
       <DewasaTanggalLahirModal
         isOpen={isDewasaModalOpen}
         onClose={closeDewasaModal}
-        birthDate={queryTglLahir}
+        birthDate={activeBirthDate}
         calendarBirthDate={calendarBirthDate}
         items={dewasaKelahiran}
         isLoading={isDewasaLoading}
