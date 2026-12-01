@@ -17,6 +17,7 @@ browser.location = { href: 'https://example.test/premium' };
 globalThis.window = browser;
 const server = await createServer({ configFile: false, resolve: { alias: { '@': `${process.cwd()}/src` } }, server: { middlewareMode: true, ws: false }, appType: 'custom' });
 const { usePremium } = await server.ssrLoadModule('/src/features/premium/hooks/usePremium.ts');
+const { isValidMidtransSnapUrl, loadMidtransSnap } = await server.ssrLoadModule('/src/features/premium/utils/midtransSnap.ts');
 const { useAuthStore } = await server.ssrLoadModule('/src/stores/useAuthStore.ts');
 const { useAlertStore } = await server.ssrLoadModule('/src/stores/useAlertStore.ts');
 const { apiClient } = await server.ssrLoadModule('/src/lib/axios.ts');
@@ -33,10 +34,10 @@ function setup() {
   useAuthStore.getState().login(user('a'), 'access-a', 'refresh-a');
   Object.assign(useAuthStore.getInitialState(), useAuthStore.getState());
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
-  let handleCheckout;
-  function Probe() { ({ handleCheckout } = usePremium()); return null; }
+  let handleCheckout, handleSyncOrder;
+  function Probe() { ({ handleCheckout, handleSyncOrder } = usePremium()); return null; }
   renderToStaticMarkup(React.createElement(QueryClientProvider, { client }, React.createElement(MemoryRouter, null, React.createElement(Probe))));
-  return { handleCheckout, client };
+  return { handleCheckout, handleSyncOrder, client };
 }
 
 afterEach(() => {
@@ -51,7 +52,11 @@ after(async () => { await server.close(); delete globalThis.window; });
 
 test('checkout fallback navigates only to canonical HTTPS Midtrans origins', async () => {
   const { handleCheckout } = setup();
-  for (const url of ['https://APP.MIDTRANS.COM:443/snap/v2/test', 'https://app.sandbox.midtrans.com/snap/v2/test']) {
+  for (const url of [
+    'https://APP.MIDTRANS.COM:443/snap/v2/test',
+    'https://app.sandbox.midtrans.com/snap/v3/redirection/tok-1',
+    'https://app.midtrans.com/snap/v4/redirection/tok-2',
+  ]) {
     apiClient.defaults.adapter = async config => response(config, url);
     await handleCheckout(product);
     assert.equal(browser.location.href, url === 'https://APP.MIDTRANS.COM:443/snap/v2/test' ? 'https://app.midtrans.com/snap/v2/test' : url);
@@ -132,4 +137,66 @@ test('Snap callbacks check persisted logout while the cross-tab notification is 
   browser.localStorage.removeItem('kalenderbali_auth:active');
   callbacks.onError();
   assert.equal(useAlertStore.getState().isOpen, false);
+});
+
+test('isValidMidtransSnapUrl accepts only official Midtrans snap.js URLs', async () => {
+  assert.equal(isValidMidtransSnapUrl('https://app.midtrans.com/snap/snap.js'), 'https://app.midtrans.com/snap/snap.js');
+  assert.equal(isValidMidtransSnapUrl('https://app.sandbox.midtrans.com/snap/snap.js'), 'https://app.sandbox.midtrans.com/snap/snap.js');
+  assert.equal(isValidMidtransSnapUrl('http://app.sandbox.midtrans.com/snap/snap.js'), undefined);
+  assert.equal(isValidMidtransSnapUrl('https://app.midtrans.com/snap/other.js'), undefined);
+  assert.equal(isValidMidtransSnapUrl('https://evil.example.test/snap/snap.js'), undefined);
+  assert.equal(isValidMidtransSnapUrl('https://app.midtrans.com/snap/snap.js?foo=1'), undefined);
+  assert.equal(await loadMidtransSnap({ snapUrl: 'https://evil.example.test/snap/snap.js' }), null);
+});
+
+test('onSuccess syncs order status via backend and updates subscription state', async () => {
+  const { handleCheckout } = setup();
+  let callbacks;
+  browser.snap = { pay(_token, options) { callbacks = options; } };
+  const calls = [];
+  apiClient.defaults.adapter = async config => {
+    calls.push(`${config.method?.toUpperCase()} ${config.url}`);
+    if (config.url === '/purchases/midtrans') {
+      return response(config, 'https://app.sandbox.midtrans.com/snap/v4/redirection/tok');
+    }
+    if (config.url === '/purchases/midtrans/test-order/sync') {
+      return {
+        config, status: 200, statusText: 'OK', headers: {},
+        data: { data: { id: 1, provider_purchase_id: 'test-order', status: 'settlement', transaction_status: 'settlement', product_name: product.name } },
+      };
+    }
+    if (config.url === '/purchases/my-active-product') {
+      return {
+        config, status: 200, statusText: 'OK', headers: {},
+        data: { data: { is_premium: true, active_until: '2199-01-01T00:00:00Z', active_product: product.name } },
+      };
+    }
+    throw new Error(`unexpected URL ${config.url}`);
+  };
+  await handleCheckout(product);
+  await callbacks.onSuccess();
+  assert.deepEqual(calls, [
+    'POST /purchases/midtrans',
+    'POST /purchases/midtrans/test-order/sync',
+    'GET /purchases/my-active-product',
+  ]);
+  assert.equal(useAuthStore.getState().user.isPremium, true);
+  assert.match(useAlertStore.getState().message, /sudah aktif/);
+});
+
+test('handleSyncOrder displays appropriate messages for pending and expired orders', async () => {
+  const { handleSyncOrder } = setup();
+  for (const [status, pattern] of [['pending', /menunggu/], ['expire', /kedaluwarsa/]]) {
+    apiClient.defaults.adapter = async config => {
+      if (config.url?.endsWith('/sync')) {
+        return {
+          config, status: 200, statusText: 'OK', headers: {},
+          data: { data: { id: 1, provider_purchase_id: 'order-1234567890abcdef', status, transaction_status: status } },
+        };
+      }
+      return { config, status: 200, statusText: 'OK', headers: {}, data: { data: { is_premium: false, active_until: null, active_product: null } } };
+    };
+    await handleSyncOrder('order-1234567890abcdef');
+    assert.match(useAlertStore.getState().message, pattern);
+  }
 });

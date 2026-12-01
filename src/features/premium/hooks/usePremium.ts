@@ -1,16 +1,22 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useReadQuery } from '@/lib/useReadQuery';
 import { safeHttpUrl } from '@/lib/safeNavigation';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { premiumApi } from '../api/premiumApi';
 import { syncAuthSession, useAuthStore, useAuthQueryScope } from '@/stores/useAuthStore';
 import { authService } from '@/features/auth/services/authService';
 import { useAlertStore } from '@/stores/useAlertStore';
-import type { SubscriptionProduct } from '../types/premium.types';
-
-// Backend Go memilih lingkungan Midtrans; keduanya memakai origin HTTPS yang tetap.
-const midtransOrigins = ['https://app.midtrans.com', 'https://app.sandbox.midtrans.com'];
+import {
+  MIDTRANS_SNAP_ORIGINS,
+  loadMidtransSnap,
+  type SnapInstance,
+} from '../utils/midtransSnap';
+import type {
+  MidtransClientConfig,
+  PurchaseHistoryItem,
+  SubscriptionProduct,
+} from '../types/premium.types';
 
 /**
  * ==============================================================================
@@ -22,6 +28,7 @@ const midtransOrigins = ['https://app.midtrans.com', 'https://app.sandbox.midtra
  */
 export function usePremium() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { user, isAuthenticated, sessionId } = useAuthStore();
   const authScope = useAuthQueryScope();
@@ -29,6 +36,9 @@ export function usePremium() {
 
   // State proses checkout agar tombol memiliki feedback loading
   const [processing, setProcessing] = useState<{ sessionId: string; productId: string } | null>(null);
+  const [syncingOrder, setSyncingOrder] = useState<{ sessionId: string; orderId: string } | null>(null);
+  const [orderMidtransConfig, setOrderMidtransConfig] = useState<MidtransClientConfig | null>(null);
+  const handledReturnOrderRef = useRef<string | null>(null);
 
   // State untuk mengontrol visibilitas dialog modal riwayat transaksi
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState<boolean>(false);
@@ -39,10 +49,12 @@ export function usePremium() {
   // ============================================================================
   const productsQuery = useReadQuery({
     queryKey: ['subscription', 'products'],
-    queryFn: premiumApi.getSubscriptionProducts,
+    queryFn: premiumApi.getSubscriptionCatalog,
     staleTime: 1000 * 60 * 30, // 30 Menit fresh di RAM
     gcTime: 1000 * 60 * 60 * 24, // 24 Jam di memori
   });
+
+  const midtransConfig = orderMidtransConfig ?? productsQuery.data?.midtrans ?? null;
 
   // ============================================================================
   // QUERY 2: STATUS LANGGANAN AKTIF PENGGUNA SAAT INI (100% REAL)
@@ -66,6 +78,102 @@ export function usePremium() {
     staleTime: 1000 * 60 * 5,
   });
 
+  const syncOrderStatus = useCallback(
+    async (orderId: string, options?: { productName?: string }) => {
+      const normalizedOrderId = orderId.trim();
+      const session = syncAuthSession();
+      if (!normalizedOrderId || !session.isAuthenticated || !session.sessionId) return;
+
+      const pendingSync = { sessionId: session.sessionId, orderId: normalizedOrderId };
+      const isCurrentSession = () => syncAuthSession().sessionId === pendingSync.sessionId;
+      setSyncingOrder(pendingSync);
+
+      try {
+        const synced = await premiumApi.syncMidtransOrder(normalizedOrderId);
+        if (!isCurrentSession()) return;
+
+        let activeSubscriptionCheck: Awaited<ReturnType<typeof authService.syncUserSubscription>> = null;
+        try {
+          activeSubscriptionCheck = await authService.syncUserSubscription();
+        } catch {
+          // Abaikan error sync user store jika status order sudah diterima.
+        }
+        if (!isCurrentSession()) return;
+        void queryClient.invalidateQueries({ queryKey: ['subscription'] });
+
+        const statusLower = (synced.transaction_status || synced.status || '').toLowerCase();
+        const productName = options?.productName || synced.product_name || 'Premium';
+        if (statusLower === 'settlement' || statusLower === 'capture') {
+          showAlert(
+            activeSubscriptionCheck?.isPremium
+              ? `Paket ${productName} sudah aktif.`
+              : `Pembayaran untuk ${productName} berhasil dikonfirmasi.`
+          );
+        } else if (statusLower === 'pending') {
+          showAlert('Pembayaran masih menunggu penyelesaian. Jika sudah membayar, tunggu sebentar lalu klik Cek Status.');
+        } else if (statusLower === 'expire' || statusLower === 'cancel' || statusLower === 'deny' || statusLower === 'failure') {
+          showAlert('Pembayaran dibatalkan atau telah kedaluwarsa. Silakan buat pesanan baru.');
+        } else {
+          showAlert('Status pembayaran berhasil diperbarui.');
+        }
+      } catch (err: unknown) {
+        if (!isCurrentSession()) return;
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Gagal memeriksa status pembayaran ke server.';
+        showAlert(message);
+      } finally {
+        setSyncingOrder((current) => (current === pendingSync ? null : current));
+      }
+    },
+    [queryClient, showAlert]
+  );
+
+  const openSnapCallbacks = useCallback(
+    (snap: SnapInstance, snapToken: string, orderId: string, productName?: string, sessionKey?: string) => {
+      const isCurrentSession = () => !sessionKey || syncAuthSession().sessionId === sessionKey;
+      snap.pay(snapToken, {
+        onSuccess: async () => {
+          if (!isCurrentSession()) return;
+          await syncOrderStatus(orderId, { productName });
+        },
+        onPending: async () => {
+          if (!isCurrentSession()) return;
+          await syncOrderStatus(orderId, { productName });
+        },
+        onError: () => {
+          if (isCurrentSession()) {
+            void queryClient.invalidateQueries({ queryKey: ['subscription'] });
+            showAlert('Pembayaran gagal atau dibatalkan. Silakan coba kembali.');
+          }
+        },
+        onClose: () => {
+          if (isCurrentSession()) {
+            void queryClient.invalidateQueries({ queryKey: ['subscription'] });
+          }
+        },
+      });
+    },
+    [queryClient, showAlert, syncOrderStatus]
+  );
+
+  useEffect(() => {
+    const orderId = searchParams.get('order_id')?.trim();
+    if (!orderId || !isAuthenticated || handledReturnOrderRef.current === orderId) {
+      return;
+    }
+    handledReturnOrderRef.current = orderId;
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('order_id');
+    next.delete('status_code');
+    next.delete('transaction_status');
+    setSearchParams(next, { replace: true });
+
+    void Promise.resolve().then(() => syncOrderStatus(orderId));
+  }, [isAuthenticated, searchParams, setSearchParams, syncOrderStatus]);
+
   // ============================================================================
   // HANDLER: INTI ALUR TRANSAKSI PEMBAYARAN MIDTRANS (ROBUST DUAL-ACTION)
   // ============================================================================
@@ -87,39 +195,26 @@ export function usePremium() {
       const order = await premiumApi.createMidtransOrder(product.product_id);
       if (!isCurrentSession()) return;
 
-      // 3. Verifikasi ketersediaan Midtrans Snap SDK di window
-      const snap = (window as unknown as { snap?: { pay: (token: string, options: Record<string, unknown>) => void } }).snap;
+      const resolvedConfig: MidtransClientConfig = {
+        snap_url: order.snap_url ?? midtransConfig?.snap_url,
+        client_key: order.client_key ?? midtransConfig?.client_key,
+      };
+      if (order.snap_url || order.client_key) {
+        setOrderMidtransConfig(resolvedConfig);
+      }
+
+      // 3. Muat dinamis & verifikasi ketersediaan Midtrans Snap SDK di window
+      const snap = await loadMidtransSnap({
+        snapUrl: resolvedConfig.snap_url,
+        clientKey: resolvedConfig.client_key,
+      });
+      if (!isCurrentSession()) return;
 
       if (snap && typeof snap.pay === 'function') {
         // ALUR A: Buka popup interaktif Midtrans Snap di layar
-        snap.pay(order.token, {
-          onSuccess: async () => {
-            if (!isCurrentSession()) return;
-            let message: string;
-            try {
-              const current = await authService.syncUserSubscription();
-              message = current?.isPremium ? `Paket ${product.name} sudah aktif.` : 'Pembayaran diterima. Aktivasi langganan masih diproses.';
-            } catch {
-              message = 'Pembayaran diterima, tetapi status langganan belum berhasil diperiksa. Silakan coba lagi di halaman Premium.';
-            }
-            if (!isCurrentSession()) return;
-            showAlert(message);
-            void queryClient.invalidateQueries({ queryKey: ['subscription'] });
-          },
-          onPending: () => {
-            if (!isCurrentSession()) return;
-            void queryClient.invalidateQueries({ queryKey: ['subscription'] });
-            showAlert('Pesanan Anda sedang menunggu penyelesaian pembayaran.');
-          },
-          onError: () => {
-            if (isCurrentSession()) showAlert('Pembayaran gagal atau dibatalkan. Silakan coba kembali.');
-          },
-          onClose: () => {
-            // Popup ditutup oleh pengguna
-          },
-        });
+        openSnapCallbacks(snap, order.token, order.order_id, product.name, pending.sessionId);
       } else {
-        const redirectUrl = safeHttpUrl(order.redirect_url, midtransOrigins);
+        const redirectUrl = safeHttpUrl(order.redirect_url, MIDTRANS_SNAP_ORIGINS);
         if (!redirectUrl) throw new Error('Tautan pembayaran tidak tersedia.');
         window.location.href = redirectUrl;
       }
@@ -135,8 +230,34 @@ export function usePremium() {
     }
   };
 
+  const handleResumePayment = async (item: PurchaseHistoryItem) => {
+    const session = syncAuthSession();
+    if (!session.isAuthenticated || !session.sessionId) {
+      showAlert('Silakan masuk ke akun Anda terlebih dahulu.');
+      return;
+    }
+    const orderId = item.provider_purchase_id || item.order_id || '';
+    if (!item.purchase_token || !orderId) {
+      showAlert('Token pembayaran tidak tersedia. Silakan buat pesanan baru.');
+      return;
+    }
+
+    const snap = await loadMidtransSnap({
+      snapUrl: midtransConfig?.snap_url,
+      clientKey: midtransConfig?.client_key,
+    });
+    if (syncAuthSession().sessionId !== session.sessionId) return;
+
+    if (!snap) {
+      showAlert('Popup pembayaran belum siap. Klik "Cek Status" atau buat pesanan baru.');
+      return;
+    }
+    setIsHistoryModalOpen(false);
+    openSnapCallbacks(snap, item.purchase_token, orderId, item.product_name, session.sessionId);
+  };
+
   return {
-    products: productsQuery.data || [],
+    products: productsQuery.data?.products || [],
     isLoadingProducts: productsQuery.isLoading,
     isErrorProducts: productsQuery.isError,
     productsError: productsQuery.error,
@@ -153,7 +274,11 @@ export function usePremium() {
     refetchHistory: purchasesHistoryQuery.refetch,
 
     processingProductId: processing && processing.sessionId === sessionId ? processing.productId : null,
+    syncingOrderId: syncingOrder && syncingOrder.sessionId === sessionId ? syncingOrder.orderId : null,
+    canResumePayment: Boolean(midtransConfig?.snap_url),
     handleCheckout,
+    handleSyncOrder: syncOrderStatus,
+    handleResumePayment,
 
     isHistoryModalOpen,
     setIsHistoryModalOpen,

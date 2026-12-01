@@ -6,6 +6,7 @@ import type {
   UserEntitlement,
   PurchaseHistoryItem,
   MidtransOrderResponse,
+  MidtransClientConfig,
 } from '../types/premium.types';
 
 /**
@@ -22,15 +23,22 @@ import type {
 
 export const premiumApi = {
   /**
-   * Mengambil daftar paket produk langganan yang tersedia dari PostgreSQL
+   * Mengambil katalog paket produk langganan beserta konfigurasi Snap publik dari backend
    * Endpoint: GET /api/v1/subscription-products (Publik)
    */
-  async getSubscriptionProducts(): Promise<SubscriptionProduct[]> {
+  async getSubscriptionCatalog(): Promise<{
+    products: SubscriptionProduct[];
+    midtrans?: MidtransClientConfig;
+  }> {
     try {
-      const response = await apiClient.get<{ data: SubscriptionProduct[] }>(
-        '/subscription-products'
-      );
-      return apiArray<SubscriptionProduct>(response.data?.data);
+      const response = await apiClient.get<{
+        data: SubscriptionProduct[];
+        midtrans?: MidtransClientConfig;
+      }>('/subscription-products');
+      return {
+        products: apiArray<SubscriptionProduct>(response.data?.data),
+        midtrans: response.data?.midtrans,
+      };
     } catch (caught) {
       const error = toApiError(caught);
       const message =
@@ -40,6 +48,15 @@ export const premiumApi = {
         'Gagal memuat daftar paket langganan dari server.';
       throw new Error(message, { cause: caught });
     }
+  },
+
+  /**
+   * Mengambil daftar paket produk langganan yang tersedia dari PostgreSQL
+   * Endpoint: GET /api/v1/subscription-products (Publik)
+   */
+  async getSubscriptionProducts(): Promise<SubscriptionProduct[]> {
+    const catalog = await this.getSubscriptionCatalog();
+    return catalog.products;
   },
 
   /**
@@ -114,6 +131,33 @@ export const premiumApi = {
         error.response?.data?.error?.message ||
         error.message ||
         'Gagal memulai proses transaksi pembayaran. Silakan coba lagi.';
+      throw new Error(message, { cause: caught });
+    }
+  },
+
+  /**
+   * Menyinkronkan status pesanan Midtrans langsung ke backend Go -> Midtrans Get Status API
+   * Endpoint: POST /api/v1/purchases/midtrans/:order_id/sync (Harus login)
+   */
+  async syncMidtransOrder(orderId: string): Promise<PurchaseHistoryItem> {
+    try {
+      const response = await apiClient.post<{
+        message: string;
+        data: PurchaseHistoryItem;
+      }>(`/purchases/midtrans/${encodeURIComponent(orderId)}/sync`);
+
+      if (!response.data?.data) {
+        throw new Error('Respon sinkronisasi status pembayaran tidak valid.');
+      }
+
+      return response.data.data;
+    } catch (caught) {
+      const error = toApiError(caught);
+      const message =
+        error.response?.data?.message ||
+        error.response?.data?.error?.message ||
+        error.message ||
+        'Gagal menyinkronkan status pembayaran. Silakan coba lagi.';
       throw new Error(message, { cause: caught });
     }
   },

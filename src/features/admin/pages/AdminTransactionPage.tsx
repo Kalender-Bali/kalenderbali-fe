@@ -52,9 +52,12 @@ export default function AdminTransactionPage() {
   // Filter daftar transaksi
   const filteredPurchases = useMemo(() => {
     return purchases.filter((p) => {
+      const normalizedStatus = (p.transaction_status || '').toLowerCase();
       const matchStatus =
         selectedStatusFilter === 'all' ||
-        (p.transaction_status || '').toLowerCase() === selectedStatusFilter.toLowerCase();
+        (selectedStatusFilter === 'settlement'
+          ? normalizedStatus === 'settlement' || normalizedStatus === 'capture' || normalizedStatus === 'success'
+          : normalizedStatus === selectedStatusFilter.toLowerCase());
 
       const q = searchQuery.toLowerCase().trim();
       const matchSearch =
@@ -86,12 +89,12 @@ export default function AdminTransactionPage() {
   }, [purchases]);
 
   // Format mata uang Rupiah
-  const formatRupiah = (val: number) => {
+  const formatRupiah = (val?: number | null) => {
     return new Intl.NumberFormat('id-ID', {
       style: 'currency',
       currency: 'IDR',
       maximumFractionDigits: 0,
-    }).format(val);
+    }).format(Number(val) || 0);
   };
 
   return (

@@ -20,6 +20,15 @@ export interface SubscriptionProduct {
   name: string;
   /** Harga paket dalam nominal Rupiah numerik (contoh: 5000 atau 50000) */
   price: number;
+  /** Tier paket langganan (premium | pro) */
+  tier?: string;
+}
+
+export interface MidtransClientConfig {
+  /** Client key publik Midtrans untuk data-client-key pada snap.js */
+  client_key?: string;
+  /** URL resmi snap.js (sandbox atau production) dari backend */
+  snap_url?: string;
 }
 
 /**
@@ -50,6 +59,10 @@ export interface PurchaseHistoryItem {
   product_name: string;
   /** ID pesanan dari provider payment gateway (contoh: order-xxx) */
   provider_purchase_id: string;
+  /** Alias ID pesanan standar */
+  order_id?: string;
+  /** Platform pembayaran: "midtrans" | "google_play" */
+  platform?: string;
   /** Nominal transaksi jika tersedia */
   gross_amount?: number;
   /** Token transaksi Midtrans Snap */
@@ -58,8 +71,12 @@ export interface PurchaseHistoryItem {
   purchased_at: string | null;
   /** Tanggal masa berlaku langganan ini berakhir */
   expired_at: string | null;
-  /** Status transaksi: "settlement" | "pending" | "expire" | "cancel" */
+  /** Alias tanggal masa berlaku berakhir */
+  expires_at?: string | null;
+  /** Status transaksi: "settlement" | "capture" | "pending" | "expire" | "cancel" */
   status: string;
+  /** Alias status transaksi standar */
+  transaction_status?: string;
   /** Waktu pencatatan transaksi */
   created_at?: string;
 }
@@ -76,6 +93,10 @@ export interface MidtransOrderResponse {
   token: string;
   /** URL pengalihan halaman pembayaran resmi Midtrans (fallback jika popup Snap terblokir) */
   redirect_url: string;
+  /** Client key publik Midtrans untuk Snap.js */
+  client_key?: string;
+  /** URL resmi script Snap.js sesuai environment backend */
+  snap_url?: string;
 }
 
 /**

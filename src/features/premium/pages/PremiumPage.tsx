@@ -36,7 +36,11 @@ export default function PremiumPage() {
     historyError,
     refetchHistory,
     processingProductId,
+    syncingOrderId,
+    canResumePayment,
     handleCheckout,
+    handleSyncOrder,
+    handleResumePayment,
     isHistoryModalOpen,
     setIsHistoryModalOpen,
     user,
@@ -55,6 +59,10 @@ export default function PremiumPage() {
       isLoading={isLoadingHistory}
       error={historyError}
       onRetry={() => refetchHistory()}
+      syncingOrderId={syncingOrderId}
+      canResumePayment={canResumePayment}
+      onSyncOrder={handleSyncOrder}
+      onResumeOrder={handleResumePayment}
     />
   );
 

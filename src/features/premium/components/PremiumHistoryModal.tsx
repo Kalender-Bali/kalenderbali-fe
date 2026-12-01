@@ -2,7 +2,7 @@ import { DataSkeleton } from '@/components/ui/DataSkeleton';
 import React, { useEffect, useCallback } from 'react';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { createPortal } from 'react-dom';
-import { X, History, CheckCircle2, Clock, XCircle } from 'lucide-react';
+import { X, History, CheckCircle2, Clock, XCircle, RefreshCw, CreditCard } from 'lucide-react';
 import type { PurchaseHistoryItem } from '../types/premium.types';
 
 /**
@@ -17,6 +17,10 @@ interface PremiumHistoryModalProps {
   isLoading: boolean;
   error?: unknown;
   onRetry?: () => void;
+  syncingOrderId?: string | null;
+  canResumePayment?: boolean;
+  onSyncOrder?: (orderId: string) => void;
+  onResumeOrder?: (item: PurchaseHistoryItem) => void;
 }
 
 /**
@@ -37,6 +41,10 @@ export const PremiumHistoryModal: React.FC<PremiumHistoryModalProps> = ({
   isLoading,
   error,
   onRetry,
+  syncingOrderId = null,
+  canResumePayment = false,
+  onSyncOrder,
+  onResumeOrder,
 }) => {
   // Listener tombol keyboard Escape untuk menutup modal
   const handleKeyDown = useCallback(
@@ -139,22 +147,24 @@ export const PremiumHistoryModal: React.FC<PremiumHistoryModalProps> = ({
           ) : (
             <div className="space-y-3">
               {purchases.map((item) => {
-                const statusLower = (item.status || '').toLowerCase();
+                const orderId = item.provider_purchase_id || item.order_id || '';
+                const statusLower = (item.transaction_status || item.status || '').toLowerCase();
                 const isSuccess =
                   statusLower === 'settlement' ||
                   statusLower === 'success' ||
                   statusLower === 'capture';
                 const isPending = statusLower === 'pending';
+                const isSyncing = Boolean(syncingOrderId && orderId && syncingOrderId === orderId);
 
                 return (
                   <div
-                    key={item.id || item.provider_purchase_id}
+                    key={item.id || orderId}
                     className="bg-[#f8fafc] dark:bg-slate-800/60 rounded-xl border border-slate-200/70 dark:border-slate-700/80 p-4 space-y-2"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-0.5">
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                          {item.provider_purchase_id || `TRX-${item.id}`}
+                          {orderId || `TRX-${item.id}`}
                         </span>
                         <h4 className="text-sm font-bold text-[#0f172a] dark:text-white">
                           {item.product_name || item.product_id}
@@ -172,7 +182,7 @@ export const PremiumHistoryModal: React.FC<PremiumHistoryModalProps> = ({
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-800 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-2.5 py-0.5 rounded-full capitalize">
-                          <XCircle size={11} /> {item.status}
+                          <XCircle size={11} /> {item.transaction_status || item.status}
                         </span>
                       )}
                     </div>
@@ -196,6 +206,32 @@ export const PremiumHistoryModal: React.FC<PremiumHistoryModalProps> = ({
                         </span>
                       ) : null}
                     </div>
+
+                    {isPending && orderId && (onSyncOrder || (canResumePayment && item.purchase_token && onResumeOrder)) && (
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                        {canResumePayment && item.purchase_token && onResumeOrder && (
+                          <button
+                            type="button"
+                            onClick={() => onResumeOrder(item)}
+                            className="h-8 px-3 rounded-lg bg-[#0e9f90] hover:bg-[#0c8a7d] text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer [touch-action:manipulation]"
+                          >
+                            <CreditCard size={12} />
+                            <span>Lanjutkan Bayar</span>
+                          </button>
+                        )}
+                        {onSyncOrder && (
+                          <button
+                            type="button"
+                            disabled={Boolean(syncingOrderId)}
+                            onClick={() => onSyncOrder(orderId)}
+                            className="h-8 px-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed [touch-action:manipulation]"
+                          >
+                            <RefreshCw size={12} className={isSyncing ? 'animate-spin text-teal-600' : ''} />
+                            <span>{isSyncing ? 'Memeriksa...' : 'Cek Status'}</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
