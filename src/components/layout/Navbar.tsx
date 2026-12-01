@@ -41,7 +41,7 @@ export default function Navbar({ sidebarToggleRef }: { sidebarToggleRef: React.R
   // Berdasarkan kueri tabel store_purchases tanpa merusak peran backend (guest/member/admin)
   const userTier = useMemo(() => {
     if (!user) return 'Free';
-    return getUserTier(user.role, user.isPremium, user.premiumExpiresAt);
+    return getUserTier(user.role, user.isPremium, user.premiumExpiresAt, user.isPro, user.premiumSource, user.proSource);
   }, [user]);
 
   // State untuk dropdown menu profil akun pengguna
@@ -279,12 +279,16 @@ export default function Navbar({ sidebarToggleRef }: { sidebarToggleRef: React.R
                     className={`text-[10px] font-bold uppercase tracking-wider truncate max-w-[120px] flex items-center gap-1 ${
                       userTier === 'Admin'
                         ? 'text-slate-700'
+                        : userTier === 'Pro'
+                        ? 'text-violet-700'
                         : userTier === 'Premium'
                         ? 'text-amber-600'
                         : 'text-slate-400'
                     }`}
                   >
-                    {userTier === 'Premium' && <Crown size={11} className="text-amber-500 shrink-0" />}
+                    {(userTier === 'Premium' || userTier === 'Pro') && (
+                      <Crown size={11} className={userTier === 'Pro' ? 'text-violet-600 shrink-0' : 'text-amber-500 shrink-0'} />
+                    )}
                     {userTier}
                   </span>
                 </div>
@@ -333,12 +337,16 @@ export default function Navbar({ sidebarToggleRef }: { sidebarToggleRef: React.R
                         className={`inline-flex items-center gap-1 mt-1.5 px-2.5 py-0.5 text-[9px] font-extrabold rounded-full uppercase tracking-wider border shadow-2xs ${
                           userTier === 'Admin'
                             ? 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+                            : userTier === 'Pro'
+                            ? 'bg-[#ede9fe] dark:bg-violet-950/50 border-violet-300 dark:border-violet-700 text-[#6d28d9] dark:text-violet-300'
                             : userTier === 'Premium'
                             ? 'bg-gradient-to-r from-amber-50 to-amber-100/70 dark:from-amber-950/40 dark:to-amber-900/40 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
                             : 'bg-slate-100 dark:bg-slate-800 border-slate-200/90 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                         }`}
                       >
-                        {userTier === 'Premium' && <Crown size={10} className="text-amber-600 shrink-0" />}
+                        {(userTier === 'Premium' || userTier === 'Pro') && (
+                          <Crown size={10} className={userTier === 'Pro' ? 'text-violet-600 shrink-0' : 'text-amber-600 shrink-0'} />
+                        )}
                         {userTier === 'Free' && <Sparkles size={10} className="text-slate-400 shrink-0" />}
                         {userTier}
                       </span>

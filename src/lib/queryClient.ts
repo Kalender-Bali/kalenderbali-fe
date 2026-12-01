@@ -33,12 +33,28 @@ function schedulePremiumExpiry() {
   if (premiumExpiryTimer !== undefined) clearTimeout(premiumExpiryTimer);
   premiumExpiryTimer = undefined;
   const state = useAuthStore.getState();
-  if (!state.isAuthenticated || !state.user?.isPremium) return;
+  if (!state.isAuthenticated || (!state.user?.isPremium && !state.user?.isPro)) return;
+  if (
+    !state.user.premiumExpiresAt &&
+    (state.user.proSource === 'admin' ||
+      state.user.premiumSource === 'admin' ||
+      state.user.premiumSource === 'contributor')
+  ) {
+    return;
+  }
 
   const remaining = Date.parse(state.user.premiumExpiresAt || '') - Date.now();
   if (!Number.isFinite(remaining) || remaining <= 0) {
     const isAdmin = state.user.role.trim().toLowerCase() === 'admin';
-    state.updateUser({ isPremium: false, tier: isAdmin ? 'Admin' : 'Free' });
+    const isRoleContributor = state.user.premiumSource === 'contributor';
+    state.updateUser({
+      isPro: isAdmin,
+      isPremium: isAdmin || isRoleContributor,
+      planTier: isAdmin ? 'pro' : isRoleContributor ? 'premium' : 'free',
+      tier: isAdmin ? 'Admin' : isRoleContributor ? 'Premium' : 'Free',
+      pausedPremiumUntil: null,
+      pausedPremiumDays: 0,
+    });
     return;
   }
   // Browsers cap setTimeout at a signed 32-bit delay; recheck long plans later.

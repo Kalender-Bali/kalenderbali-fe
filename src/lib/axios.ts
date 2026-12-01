@@ -142,6 +142,7 @@ type ApiErrorPayload = {
   remaining_attempts?: number;
   retry_at?: string | null;
   email?: string;
+  pending_order?: unknown;
 };
 
 function extractErrorMessage(error: AxiosError<ApiErrorPayload>): string {
@@ -174,6 +175,7 @@ function createApiError(error: AxiosError<ApiErrorPayload>) {
     remainingAttempts?: number;
     retryAt?: string | null;
     email?: string;
+    pendingOrder?: unknown;
     response?: typeof error.response;
   };
 
@@ -183,6 +185,7 @@ function createApiError(error: AxiosError<ApiErrorPayload>) {
   err.remainingAttempts = errorPayload?.remaining_attempts;
   err.retryAt = errorPayload?.retry_at;
   err.email = errorPayload?.email; // Berguna untuk error 403 EMAIL_NOT_VERIFIED
+  err.pendingOrder = errorPayload?.pending_order; // Berguna untuk error 409 PENDING_ORDER_EXISTS
   err.response = error.response;
   return err;
 }

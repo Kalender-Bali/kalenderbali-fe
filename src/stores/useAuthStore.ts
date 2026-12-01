@@ -39,16 +39,28 @@ export interface AuthUser {
   /** Status pengajuan kontributor pura/konten ('pending', 'approved', 'rejected') */
   contributionStatus?: string | null;
 
-  /** Status keanggotaan langganan premium */
+  /** Status keanggotaan langganan premium (tetap true saat isPro true) */
   isPremium?: boolean;
+  /** Status keanggotaan langganan pro */
+  isPro?: boolean;
+  /** Tingkatan paket aktif dari backend ('free' | 'premium' | 'pro') */
+  planTier?: 'free' | 'premium' | 'pro';
+  /** Sumber hak akses premium ('subscription' | 'contributor' | 'admin' | '') */
+  premiumSource?: string;
+  /** Sumber hak akses pro ('subscription' | 'admin' | '') */
+  proSource?: string;
+  /** Tanggal berakhirnya sisa Premium yang sedang di-pause akibat upgrade Pro */
+  pausedPremiumUntil?: string | null;
+  /** Jumlah hari sisa Premium yang sedang di-pause */
+  pausedPremiumDays?: number;
   /** Profil resmi tersedia, tetapi status langganan belum berhasil diperbarui. */
   subscriptionUnavailable?: boolean;
 
-  /** Tanggal masa kedaluwarsa akun premium */
+  /** Tanggal masa kedaluwarsa akun premium/pro aktif */
   premiumExpiresAt?: string | null;
 
-  /** Label tingkatan status pengguna untuk tampilan antarmuka (Admin | Premium | Free) */
-  tier?: 'Admin' | 'Premium' | 'Free';
+  /** Label tingkatan status pengguna untuk tampilan antarmuka (Admin | Pro | Premium | Free) */
+  tier?: 'Admin' | 'Pro' | 'Premium' | 'Free';
 }
 
 /**
@@ -280,6 +292,8 @@ export function authQueryScope(state: Pick<AuthState, 'user' | 'isAuthenticated'
     state.user?.id ?? null,
     state.user?.role ?? null,
     state.user?.isPremium ?? false,
+    state.user?.isPro ?? false,
+    state.user?.planTier ?? null,
     state.user?.premiumExpiresAt ?? null,
   ]);
 }

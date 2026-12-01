@@ -120,7 +120,8 @@ test('Premium: PremiumPlanCards merender daftar produk dengan benar', async () =
   })));
   assert.ok(html.includes('Member Premium Bulanan'));
   assert.ok(html.includes('Member Premium Tahunan'));
-  assert.ok(html.includes('PAKET TAHUNAN'));
+  assert.ok(html.includes('PAKET 1 BULAN'));
+  assert.ok(html.includes('PAKET 1 TAHUN'));
 });
 
 test('Error Boundary: getDerivedStateFromError mengaktifkan state hasError dan merender UI pemulihan', async () => {

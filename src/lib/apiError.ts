@@ -1,12 +1,18 @@
-/** Metadata pesan gagal dari interceptor HTTP, termasuk OTP dan status validasi. */
+/** Metadata pesan gagal dari interceptor HTTP, termasuk OTP, 409 konflik langganan, dan status validasi. */
 export interface ApiClientError extends Error {
   status?: number;
   code?: string;
   remainingAttempts?: number;
   retryAt?: string | null;
+  pendingOrder?: unknown;
   response?: {
     status?: number;
-    data?: { message?: string; error?: { message?: string; pihak?: string } };
+    data?: {
+      code?: string;
+      message?: string;
+      pending_order?: unknown;
+      error?: { message?: string; pihak?: string; code?: string };
+    };
   };
 }
 

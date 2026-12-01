@@ -17,6 +17,8 @@ browser.location = { href: 'https://example.test/premium' };
 globalThis.window = browser;
 const server = await createServer({ configFile: false, resolve: { alias: { '@': `${process.cwd()}/src` } }, server: { middlewareMode: true, ws: false }, appType: 'custom' });
 const { usePremium } = await server.ssrLoadModule('/src/features/premium/hooks/usePremium.ts');
+const { PremiumPlanCards } = await server.ssrLoadModule('/src/features/premium/components/PremiumPlanCards.tsx');
+const { PremiumHero } = await server.ssrLoadModule('/src/features/premium/components/PremiumHero.tsx');
 const { isValidMidtransSnapUrl, loadMidtransSnap } = await server.ssrLoadModule('/src/features/premium/utils/midtransSnap.ts');
 const { useAuthStore } = await server.ssrLoadModule('/src/stores/useAuthStore.ts');
 const { useAlertStore } = await server.ssrLoadModule('/src/stores/useAlertStore.ts');
@@ -34,10 +36,10 @@ function setup() {
   useAuthStore.getState().login(user('a'), 'access-a', 'refresh-a');
   Object.assign(useAuthStore.getInitialState(), useAuthStore.getState());
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
-  let handleCheckout, handleSyncOrder;
-  function Probe() { ({ handleCheckout, handleSyncOrder } = usePremium()); return null; }
+  let handleCheckout, handleSyncOrder, handleCancelOrder;
+  function Probe() { ({ handleCheckout, handleSyncOrder, handleCancelOrder } = usePremium()); return null; }
   renderToStaticMarkup(React.createElement(QueryClientProvider, { client }, React.createElement(MemoryRouter, null, React.createElement(Probe))));
-  return { handleCheckout, handleSyncOrder, client };
+  return { handleCheckout, handleSyncOrder, handleCancelOrder, client };
 }
 
 afterEach(() => {
@@ -199,4 +201,164 @@ test('handleSyncOrder displays appropriate messages for pending and expired orde
     await handleSyncOrder('order-1234567890abcdef');
     assert.match(useAlertStore.getState().message, pattern);
   }
+});
+
+test('handleCancelOrder cancels pending orders and handles 409 ORDER_ALREADY_PAID', async () => {
+  const { handleCancelOrder } = setup();
+  const calls = [];
+  apiClient.defaults.adapter = async config => {
+    calls.push(`${config.method?.toUpperCase()} ${config.url}`);
+    if (config.url === '/purchases/midtrans/order-pending-1/cancel') {
+      return {
+        config, status: 200, statusText: 'OK', headers: {},
+        data: { data: { id: 1, provider_purchase_id: 'order-pending-1', status: 'cancel', product_name: 'Member Premium 1 Bulan' } },
+      };
+    }
+    if (config.url === '/purchases/my-active-product') {
+      return { config, status: 200, statusText: 'OK', headers: {}, data: { data: { is_premium: false, active_until: null, active_product: null } } };
+    }
+    throw new Error(`unexpected URL ${config.url}`);
+  };
+  await handleCancelOrder('order-pending-1');
+  assert.deepEqual(calls, [
+    'POST /purchases/midtrans/order-pending-1/cancel',
+    'GET /purchases/my-active-product',
+  ]);
+  assert.match(useAlertStore.getState().message, /berhasil dibatalkan/);
+
+  apiClient.defaults.adapter = async config => {
+    if (config.url === '/purchases/midtrans/order-paid-2/cancel') {
+      const err = new Error('conflict');
+      err.isAxiosError = true;
+      err.config = config;
+      err.response = {
+        status: 409,
+        data: { code: 'ORDER_ALREADY_PAID', error: 'Pesanan ini sudah berhasil dibayar dan tidak dapat dibatalkan.' },
+      };
+      throw err;
+    }
+    if (config.url === '/purchases/my-active-product') {
+      return {
+        config, status: 200, statusText: 'OK', headers: {},
+        data: { data: { is_premium: true, is_pro: true, plan_tier: 'pro', active_until: '2199-01-01T00:00:00Z', active_product: 'Member Pro 1 Bulan' } },
+      };
+    }
+    throw new Error(`unexpected URL ${config.url}`);
+  };
+  await handleCancelOrder('order-paid-2');
+  assert.equal(useAuthStore.getState().user.isPro, true);
+  assert.match(useAlertStore.getState().message, /sudah berhasil dibayar/);
+});
+
+test('handleCheckout surfaces 409 PENDING_ORDER_EXISTS conflict cleanly', async () => {
+  const { handleCheckout } = setup();
+  apiClient.defaults.adapter = async config => {
+    const err = new Error('conflict');
+    err.isAxiosError = true;
+    err.config = config;
+    err.response = {
+      status: 409,
+      data: {
+        code: 'PENDING_ORDER_EXISTS',
+        error: 'Anda masih memiliki pembayaran yang menunggu penyelesaian.',
+        pending_order: {
+          id: 77,
+          provider_purchase_id: 'order-existing-77',
+          product_name: 'Member Premium 1 Bulan',
+          status: 'pending',
+          purchase_token: 'snap-tok-77',
+        },
+      },
+    };
+    throw err;
+  };
+  await handleCheckout(product);
+  assert.equal(browser.location.href, beforeCheckout);
+  assert.match(useAlertStore.getState().message, /menunggu penyelesaian/);
+});
+
+test('PremiumPlanCards renders 4 Premium/Pro plans with 1 Bulan/1 Tahun copy and contextual CTAs', () => {
+  const fourProducts = [
+    { id: 1, product_id: 'member_premium_bulanan_1', name: 'Member Premium 1 Bulan', price: 5000, tier: 'premium' },
+    { id: 2, product_id: 'member_premium_tahunan_1', name: 'Member Premium 1 Tahun', price: 50000, tier: 'premium' },
+    { id: 3, product_id: 'member_pro_bulanan_1', name: 'Member Pro 1 Bulan', price: 15000, tier: 'pro' },
+    { id: 4, product_id: 'member_pro_tahunan_1', name: 'Member Pro 1 Tahun', price: 150000, tier: 'pro' },
+  ];
+  const future = '2199-01-01T00:00:00Z';
+
+  const freeHtml = renderToStaticMarkup(React.createElement(PremiumPlanCards, {
+    products: fourProducts,
+    processingProductId: null,
+    onSelectProduct() {},
+  }));
+  assert.match(freeHtml, /Member Premium 1 Bulan/);
+  assert.match(freeHtml, /Member Premium 1 Tahun/);
+  assert.match(freeHtml, /Member Pro 1 Bulan/);
+  assert.match(freeHtml, /Member Pro 1 Tahun/);
+  assert.match(freeHtml, /1 bulan kalender/);
+  assert.match(freeHtml, /1 tahun kalender/);
+  assert.match(freeHtml, /Pilih Paket 1 Bulan/);
+  assert.match(freeHtml, /Pilih Paket 1 Tahun/);
+
+  const premHtml = renderToStaticMarkup(React.createElement(PremiumPlanCards, {
+    products: fourProducts,
+    user: { id: '1', name: 'Prem', email: 'p@test', role: 'user', isPremium: true, premiumExpiresAt: future },
+    activeSubscription: { is_premium: true, is_pro: false, plan_tier: 'premium', active_until: future, active_product: 'Member Premium 1 Bulan' },
+    processingProductId: null,
+    onSelectProduct() {},
+  }));
+  assert.match(premHtml, /Perpanjang \(\+1 Bulan\)/);
+  assert.match(premHtml, /Upgrade ke Pro/);
+  assert.match(premHtml, /otomatis di-pause/);
+
+  const proHtml = renderToStaticMarkup(React.createElement(PremiumPlanCards, {
+    products: fourProducts,
+    user: { id: '2', name: 'Pro', email: 'pro@test', role: 'user', isPremium: true, isPro: true, premiumExpiresAt: future },
+    activeSubscription: { is_premium: true, is_pro: true, plan_tier: 'pro', active_until: future, active_product: 'Member Pro 1 Bulan' },
+    processingProductId: null,
+    onSelectProduct() {},
+  }));
+  assert.match(proHtml, /Sudah Termasuk di Pro/);
+  assert.match(proHtml, /Perpanjang Pro \(\+1 Bulan\)/);
+
+  const contribHtml = renderToStaticMarkup(React.createElement(PremiumPlanCards, {
+    products: fourProducts,
+    user: { id: '3', name: 'Contrib', email: 'c@test', role: 'contributor', isPremium: true, premiumSource: 'contributor' },
+    activeSubscription: { is_premium: true, is_pro: false, plan_tier: 'premium', premium_source: 'contributor', active_until: null, active_product: null },
+    processingProductId: null,
+    onSelectProduct() {},
+  }));
+  assert.match(contribHtml, /Sudah Termasuk \(Kontributor\)/);
+  assert.match(contribHtml, /Upgrade ke Pro/);
+
+  const adminHtml = renderToStaticMarkup(React.createElement(PremiumPlanCards, {
+    products: fourProducts,
+    user: { id: '4', name: 'Admin', email: 'a@test', role: 'admin', isPremium: true, isPro: true, proSource: 'admin' },
+    activeSubscription: { is_premium: true, is_pro: true, plan_tier: 'pro', pro_source: 'admin', active_until: null, active_product: null },
+    processingProductId: null,
+    onSelectProduct() {},
+  }));
+  assert.match(adminHtml, /Akses Penuh Admin/);
+});
+
+test('PremiumHero displays Member Pro badge and paused Premium info banner', () => {
+  const html = renderToStaticMarkup(React.createElement(PremiumHero, {
+    user: { id: '9', name: 'Yoga', email: 'yoga@test', role: 'user', isPremium: true, isPro: true, premiumExpiresAt: '2199-02-01T00:00:00Z' },
+    activeSubscription: {
+      is_premium: true,
+      is_pro: true,
+      plan_tier: 'pro',
+      premium_source: 'subscription',
+      pro_source: 'subscription',
+      active_until: '2199-02-01T00:00:00Z',
+      active_product: 'Member Pro 1 Bulan',
+      paused_premium_until: '2199-03-15T00:00:00Z',
+      paused_premium_days: 42,
+    },
+    onOpenHistory() {},
+  }));
+  assert.match(html, /MEMBER PRO/);
+  assert.match(html, /Sisa Premium/);
+  assert.match(html, /42 hari/);
+  assert.match(html, /sedang di-pause/);
 });

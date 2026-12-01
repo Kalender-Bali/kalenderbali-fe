@@ -1,4 +1,4 @@
-import { hasActivePremium } from '@/lib/subscription';
+import { hasActivePremium, hasActivePro } from '@/lib/subscription';
 import { apiClient, webSessionRequest, withBrowserAuthLock } from '@/lib/axios';
 import { apiObject } from '@/lib/apiResponse';
 import { syncAuthSession, useAuthStore, type AuthUser } from '@/stores/useAuthStore';
@@ -100,14 +100,21 @@ function assertUserProfile(value: unknown): asserts value is BackendUserProfile 
 export function getUserTier(
   role?: string,
   isPremium?: boolean,
-  premiumExpiresAt?: string | null
+  premiumExpiresAt?: string | null,
+  isPro?: boolean,
+  premiumSource?: string,
+  proSource?: string
 ): UserTier {
   const normalizedRole = (role || '').trim().toLowerCase();
   if (normalizedRole === 'admin') {
     return 'Admin';
   }
 
-  return hasActivePremium({ isPremium, premiumExpiresAt }) ? 'Premium' : 'Free';
+  if (hasActivePro({ isPro, proSource, premiumExpiresAt })) {
+    return 'Pro';
+  }
+
+  return hasActivePremium({ isPremium, isPro, premiumSource, proSource, premiumExpiresAt }) ? 'Premium' : 'Free';
 }
 
 /**
@@ -122,15 +129,32 @@ export function normalizeUserProfile(
   subscription?: UserSubscriptionData | null
 ): AuthUser {
   assertUserProfile(profile);
-  // Evaluasi keaktifan premium dari pengecekan tabel store_purchases
+  // Evaluasi keaktifan premium & pro dari pengecekan tabel store_purchases / entitlement
   const premiumExpiresAt = subscription?.active_until ?? profile.premium_expires_at ?? null;
-  const isPremium = hasActivePremium({
-    isPremium: Boolean(subscription?.is_premium ?? profile.is_premium),
+  const premiumSource = subscription?.premium_source ?? profile.premium_source ?? '';
+  const proSource = subscription?.pro_source ?? profile.pro_source ?? '';
+  const isPro = hasActivePro({
+    isPro: Boolean(subscription?.is_pro ?? profile.is_pro),
+    proSource,
     premiumExpiresAt,
   });
+  // Tetap menjaga isPremium: true saat isPro: true agar fitur Premium existing tetap terbuka
+  const isPremium =
+    isPro ||
+    hasActivePremium({
+      isPremium: Boolean(subscription?.is_premium ?? profile.is_premium),
+      premiumSource,
+      premiumExpiresAt,
+    });
 
-  // Hitung tier tampilan antarmuka (Admin | Premium | Free)
-  const tier = getUserTier(profile.role, isPremium, premiumExpiresAt);
+  const planTier: 'free' | 'premium' | 'pro' = isPro
+    ? 'pro'
+    : isPremium
+    ? 'premium'
+    : 'free';
+
+  // Hitung tier tampilan antarmuka (Admin | Pro | Premium | Free)
+  const tier = getUserTier(profile.role, isPremium, premiumExpiresAt, isPro, premiumSource, proSource);
 
   return {
     id: String(profile.id),
@@ -145,6 +169,12 @@ export function normalizeUserProfile(
     username: profile.email ? profile.email.split('@')[0] : profile.name,
     contributionStatus: profile.contribution_status || null,
     isPremium,
+    isPro,
+    planTier,
+    premiumSource,
+    proSource,
+    pausedPremiumUntil: subscription?.paused_premium_until ?? null,
+    pausedPremiumDays: subscription?.paused_premium_days ?? 0,
     premiumExpiresAt,
   };
 }
@@ -262,11 +292,35 @@ export const authService = {
       if (!current.user || current.sessionId !== currentState.sessionId) return null;
 
       const premiumExpiresAt = sub.active_until ?? null;
-      const isPremium = hasActivePremium({ isPremium: Boolean(sub.is_premium), premiumExpiresAt });
+      const premiumSource = sub.premium_source ?? '';
+      const proSource = sub.pro_source ?? '';
+      const isPro = hasActivePro({
+        isPro: Boolean(sub.is_pro),
+        proSource,
+        premiumExpiresAt,
+      });
+      const isPremium =
+        isPro ||
+        hasActivePremium({
+          isPremium: Boolean(sub.is_premium),
+          premiumSource,
+          premiumExpiresAt,
+        });
+      const planTier: 'free' | 'premium' | 'pro' = isPro
+        ? 'pro'
+        : isPremium
+        ? 'premium'
+        : 'free';
       current.updateUser({
         isPremium,
+        isPro,
+        planTier,
+        premiumSource,
+        proSource,
+        pausedPremiumUntil: sub.paused_premium_until ?? null,
+        pausedPremiumDays: sub.paused_premium_days ?? 0,
         premiumExpiresAt,
-        tier: getUserTier(current.user.role, isPremium, premiumExpiresAt),
+        tier: getUserTier(current.user.role, isPremium, premiumExpiresAt, isPro, premiumSource, proSource),
         subscriptionUnavailable: false,
       });
       return syncAuthSession().user;

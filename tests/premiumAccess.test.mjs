@@ -65,3 +65,39 @@ test('empty recommendations for an entitled user do not show an upgrade prompt',
   assert.doesNotMatch(render(false), /Buka Rekomendasi|Khusus Premium/);
   assert.match(render(true), /Khusus Premium/);
 });
+
+test('Pro tier preserves isPremium, exposes Pro metadata and paused Premium info', () => {
+  const proUntil = new Date(Date.now() + 30 * 86400 * 1000).toISOString();
+  const pausedUntil = new Date(Date.now() + 90 * 86400 * 1000).toISOString();
+  const profile = { id: 55, role: 'user', name: 'Pro User', email: 'pro@example.test', is_verified: true };
+  const user = normalizeUserProfile(profile, {
+    is_premium: true,
+    is_pro: true,
+    plan_tier: 'pro',
+    premium_source: 'subscription',
+    pro_source: 'subscription',
+    active_until: proUntil,
+    paused_premium_until: pausedUntil,
+    paused_premium_days: 60,
+  });
+
+  assert.equal(user.tier, 'Pro');
+  assert.equal(user.isPro, true);
+  assert.equal(user.isPremium, true);
+  assert.equal(user.planTier, 'pro');
+  assert.equal(user.premiumSource, 'subscription');
+  assert.equal(user.proSource, 'subscription');
+  assert.equal(user.pausedPremiumUntil, pausedUntil);
+  assert.equal(user.pausedPremiumDays, 60);
+  assert.equal(hasActivePremium(user), true);
+  assert.equal(getUserTier('user', true, proUntil, true), 'Pro');
+
+  const contrib = normalizeUserProfile(
+    { id: 56, role: 'contributor', name: 'Contrib', email: 'c@example.test', is_verified: true },
+    { is_premium: true, is_pro: false, plan_tier: 'premium', premium_source: 'contributor', pro_source: '', active_until: null }
+  );
+  assert.equal(contrib.tier, 'Premium');
+  assert.equal(contrib.isPremium, true);
+  assert.equal(contrib.isPro, false);
+  assert.equal(contrib.premiumSource, 'contributor');
+});
