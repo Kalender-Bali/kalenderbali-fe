@@ -32,6 +32,10 @@ export default defineConfig({
   server: {
     port: 3000,
     open: true,
+    headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+      'Referrer-Policy': 'no-referrer-when-downgrade',
+    },
     // Proxy for backend API & static media assets
     proxy: {
       '/api': {
