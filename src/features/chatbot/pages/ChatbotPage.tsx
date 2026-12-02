@@ -57,7 +57,7 @@ export default function ChatbotPage() {
         <Bot className="mx-auto text-teal-600 dark:text-teal-400" size={32} />
         <h2 className="mt-3 text-lg font-extrabold text-slate-900 dark:text-slate-100">Masuk untuk menggunakan asisten</h2>
         <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          Asisten tersedia khusus untuk <strong>Member Pro</strong> aktif dan administrator.
+          Asisten tersedia khusus untuk <strong>Member Pro</strong> aktif.
         </p>
         <Link className={`${primary} mt-5`} to="/login" state={{ from: { pathname: '/chatbot' } }}>Masuk ke akun</Link>
       </section>
@@ -71,7 +71,7 @@ export default function ChatbotPage() {
         </span>
         <h2 className="mt-3 text-lg font-extrabold text-slate-900 dark:text-slate-100">Akses Asisten AI Khusus Member Pro</h2>
         <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          Asisten AI Kalender Bali eksklusif untuk <strong>Member Pro</strong> aktif dan administrator. Paket Premium maupun status Contributor belum mencakup akses Chatbot AI.
+          Asisten AI Kalender Bali hanya tersedia untuk <strong>Member Pro</strong> aktif.
         </p>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           <Link className={primary} to="/premium">Upgrade ke Paket Pro</Link>

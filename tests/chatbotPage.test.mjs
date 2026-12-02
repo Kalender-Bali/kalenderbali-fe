@@ -34,6 +34,7 @@ test('guest sees login invitation, without chat composer', () => {
   const html = renderChat(null);
   assert.match(html, /Masuk/);
   assert.match(html, /Member Pro/);
+  assert.doesNotMatch(html, /administrator/i);
   assert.doesNotMatch(html, /Kirim pesan/);
 });
 
@@ -41,6 +42,7 @@ test('free user is gated with Pro upgrade CTA', () => {
   const html = renderChat({ role: 'user', isPremium: false, isPro: false });
   assert.match(html, /Upgrade ke Paket Pro/);
   assert.match(html, /href="\/premium"/);
+  assert.doesNotMatch(html, /administrator/i);
   assert.doesNotMatch(html, /Kirim pesan/);
 });
 
@@ -53,6 +55,7 @@ test('non-Pro Premium member is gated from chatbot', () => {
     premiumExpiresAt: futureExpiry,
   });
   assert.match(html, /Upgrade ke Paket Pro/);
+  assert.doesNotMatch(html, /administrator/i);
   assert.doesNotMatch(html, /Kirim pesan/);
 });
 
@@ -64,6 +67,7 @@ test('Contributor without Pro is gated from chatbot', () => {
     premiumSource: 'contributor',
   });
   assert.match(html, /Upgrade ke Paket Pro/);
+  assert.doesNotMatch(html, /administrator/i);
   assert.doesNotMatch(html, /Kirim pesan/);
 });
 
