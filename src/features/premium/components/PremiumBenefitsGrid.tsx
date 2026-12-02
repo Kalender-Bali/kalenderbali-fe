@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, UserCheck, Landmark, TrendingUp } from 'lucide-react';
+import { Bot, Calendar, UserCheck, Landmark, TrendingUp } from 'lucide-react';
 import { PREMIUM_BENEFITS } from '../constants/premiumBenefits';
 
 /**
@@ -39,6 +39,14 @@ export const PremiumBenefitsGrid: React.FC = () => {
           iconBoxClass:
             'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border-amber-200/60 dark:border-amber-800',
         };
+      case 'chatbot':
+        return {
+          icon: <Bot size={20} />,
+          badgeClass:
+            'bg-[#e6f7f5] dark:bg-teal-950/70 text-[#0f766e] dark:text-teal-300 border-[#ccf0ea] dark:border-teal-700',
+          iconBoxClass:
+            'bg-[#e6f7f5] dark:bg-teal-950/60 text-[#0d9488] dark:text-teal-400 border-[#ccf0ea] dark:border-teal-700',
+        };
       case 'garis-hidup':
       default:
         return {
@@ -62,7 +70,7 @@ export const PremiumBenefitsGrid: React.FC = () => {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         {PREMIUM_BENEFITS.map((item) => {
           const theme = getCategoryTheme(item.category);
 

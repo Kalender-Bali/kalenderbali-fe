@@ -9,7 +9,7 @@ import {
   FileText,
   CalendarDays,
 } from 'lucide-react';
-import { usePuraSubmissionCreate } from '../hooks/useKelolaPura';
+import { useCeremonyLevelsData, usePuraSubmissionCreate } from '../hooks/useKelolaPura';
 import { getTodayWITA } from '../utils/kelolaPuraUtils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAlertStore } from '@/stores/useAlertStore';
@@ -57,9 +57,10 @@ export const PiodalanSubmissionModal: React.FC<PiodalanSubmissionModalProps> = (
   }, [isSubmitting, reset, onClose]);
 
   // State Formulir (Tanggal diinisialisasi ke zona waktu WITA absolut agar presisi)
+  const { data: ceremonyLevels = [] } = useCeremonyLevelsData();
   const [ceremonyDate, setCeremonyDate] = useState<string>(() => getTodayWITA());
-  const [description, setDescription] = useState<string>('Piodalan Ageng Pura');
-  const [levelId, setLevelId] = useState<number | ''>(2);
+  const [description, setDescription] = useState<string>('');
+  const [levelId, setLevelId] = useState<number | ''>('');
   const [reason, setReason] = useState<string>('');
 
   // Handle tombol Escape keyboard
@@ -96,14 +97,24 @@ export const PiodalanSubmissionModal: React.FC<PiodalanSubmissionModalProps> = (
       showAlert('Tanggal piodalan wajib diisi!');
       return;
     }
+    const trimmedDesc = description.trim();
+    const trimmedReason = reason.trim();
+    if (trimmedDesc.length > 2000) {
+      showAlert('Nama / sebutan upacara maksimal 2000 karakter.');
+      return;
+    }
+    if (trimmedReason.length > 2000) {
+      showAlert('Alasan / rujukan usulan maksimal 2000 karakter.');
+      return;
+    }
 
     try {
       await submission.mutateAsync({
         kind: 'piodalan',
         ceremony_date: ceremonyDate,
-        description: description.trim() || 'Piodalan Ageng Pura',
+        description: trimmedDesc,
         level_id: levelId === '' ? null : levelId,
-        reason: reason.trim() || undefined,
+        reason: trimmedReason || undefined,
       });
     } catch {
       return;
@@ -204,10 +215,12 @@ export const PiodalanSubmissionModal: React.FC<PiodalanSubmissionModalProps> = (
               onChange={(e) => setLevelId(e.target.value === '' ? '' : Number(e.target.value))}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#0e9f90]/20 focus:border-[#0e9f90] transition-all bg-white"
             >
-              <option value="">Belum ditentukan</option>
-              <option value="1">Nista (Sederhana)</option>
-              <option value="2">Madya (Menengah / Standar)</option>
-              <option value="3">Utama (Ageng / Besar)</option>
+              <option value="">Tanpa tingkatan</option>
+              {ceremonyLevels.map((lvl) => (
+                <option key={lvl.id} value={lvl.id}>
+                  {lvl.name}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -223,6 +236,7 @@ export const PiodalanSubmissionModal: React.FC<PiodalanSubmissionModalProps> = (
             <input
               id="sub-piodalan-desc"
               type="text"
+              maxLength={2000}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Contoh: Piodalan Ageng Pura Penataran"
@@ -242,6 +256,7 @@ export const PiodalanSubmissionModal: React.FC<PiodalanSubmissionModalProps> = (
             <textarea
               id="sub-piodalan-reason"
               rows={3}
+              maxLength={2000}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Contoh: Berdasarkan musyawarah prajuru banjar dan rujukan purana pura..."

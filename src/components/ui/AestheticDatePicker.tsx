@@ -123,7 +123,7 @@ export const AestheticDatePicker: React.FC<AestheticDatePickerProps> = ({
   placeholder = 'dd/mm/yyyy',
   required = false,
   error,
-  minYear = 1970,
+  minYear = 1900,
   maxYear: customMaxYear,
   allowFuture = false,
   className = '',

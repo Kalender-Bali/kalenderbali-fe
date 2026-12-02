@@ -3,7 +3,6 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, BookOpen, RefreshCw, AlertCircle } from 'lucide-react';
 import { VerseCard } from '../components/VerseCard';
 import { JumpToVerseDropdown } from '../components/JumpToVerseDropdown';
-import { GuestUnlockBanner } from '../components/GuestUnlockBanner';
 import { useChapterDetail } from '../hooks/useBhagawadGita';
 
 /**
@@ -81,7 +80,7 @@ export default function BhagawadGitaChapterPage() {
     );
   }
 
-  const { chapter, verses, is_locked, total_count, preview_count } = detail;
+  const { chapter, verses } = detail;
 
   return (
     <div className="space-y-6 pb-12">
@@ -166,7 +165,7 @@ export default function BhagawadGitaChapterPage() {
         <div className="flex items-center gap-2">
           <BookOpen className="w-5 h-5 text-[#0d9488]" />
           <h2 className="text-base sm:text-lg font-extrabold text-[#0f172a] tracking-tight">
-            Daftar Sloka ({verses.length}{is_locked ? ` dari ${total_count}` : ''})
+            Daftar Sloka ({verses.length})
           </h2>
         </div>
 
@@ -182,16 +181,6 @@ export default function BhagawadGitaChapterPage() {
           <VerseCard key={v.verse_number} verse={v} />
         ))}
       </div>
-
-      {/* ---------------------------------------------------------------------- */}
-      {/* 5. BANNER AKSES PENUH JIKA TIERING GUEST TERKUNCI                      */}
-      {/* ---------------------------------------------------------------------- */}
-      {is_locked && (
-        <GuestUnlockBanner
-          totalVerses={total_count}
-          previewCount={preview_count}
-        />
-      )}
     </div>
   );
 }

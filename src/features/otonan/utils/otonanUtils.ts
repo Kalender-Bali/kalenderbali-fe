@@ -1,7 +1,7 @@
 import type { OtonanTimelineNode } from '../types/otonan.types';
 import { isValidISODate } from '@/features/kalender/utils/calendarUtils';
 
-export const MIN_BIRTH_YEAR = 1970;
+export const MIN_BIRTH_YEAR = 1900;
 export const INVALID_BIRTH_DATE = 'Masukkan tanggal lahir yang valid dalam format dd/mm/yyyy.';
 
 export function validateBirthDate(date: string, today: string): string | null {

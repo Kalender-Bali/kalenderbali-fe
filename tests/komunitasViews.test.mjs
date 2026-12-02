@@ -10,7 +10,7 @@ import { createServer } from 'vite';
 const server = await createServer({ configFile: false, cacheDir: `/tmp/komunitas-view-tests-${process.pid}`, optimizeDeps: { noDiscovery: true, include: [] }, resolve: { alias: { '@': `${process.cwd()}/src` } }, ssr: { noExternal: ['react-dom'] }, plugins: [{ name: 'test-dialog-portal', enforce: 'pre', resolveId(source) { if (source === 'react-dom') return '\0dialog-portal'; }, load(id) { if (id === '\0dialog-portal') return 'export const createPortal = children => children;'; } }], server: { middlewareMode: true, ws: false }, appType: 'custom' });
 const { default: Page } = await server.ssrLoadModule('/src/features/komunitas/pages/KomunitasPage.tsx');
 const { useAuthStore, authQueryScope } = await server.ssrLoadModule('/src/stores/useAuthStore.ts');
-const { KomunitasFinanceModal } = await server.ssrLoadModule('/src/features/komunitas/components/KomunitasFinanceModal.tsx');
+const { FinanceBookEntryModal } = await server.ssrLoadModule('/src/features/finance-book/components/FinanceBookEntryModal.tsx');
 // SSR Zustand normalnya memakai initial state; tes memilih sesi eksplisit sebagai snapshot server.
 const initialState = useAuthStore.getInitialState;
 const previousDocument = globalThis.document;
@@ -86,7 +86,7 @@ test('buku kas menampilkan sumber terpilih dan hak CRUD hanya bagi pengelola', (
   }
 });
 test('form transaksi menerima tanggal, kategori, dan nominal tanpa field odalan atau tutup buku', () => {
-  const html = renderToStaticMarkup(React.createElement(KomunitasFinanceModal, { communityId: 20, communityName: 'Komunitas B', categories, busy: false, onClose() {}, async onSave() {} }));
-  assert.match(html, /Nominal Rupiah/); assert.match(html, /Tanggal transaksi \(WITA\)/); assert.match(html, /Iuran/);
+  const html = renderToStaticMarkup(React.createElement(FinanceBookEntryModal, { puraId: 20, profileName: 'Komunitas B', scope: 'community', categories, subcategories: [], periods: [], busy: false, onClose() {}, async onSave() {} }));
+  assert.match(html, /Nominal Rupiah/); assert.match(html, /Tanggal Transaksi \(WITA\)/); assert.match(html, /Iuran/);
   assert.doesNotMatch(html, /Wuku|Sasih|Tutup Buku/);
 });

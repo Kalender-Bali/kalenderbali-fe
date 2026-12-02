@@ -4,28 +4,39 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useReadQuery } from '@/lib/useReadQuery';
 import { useAuthQueryScope } from '@/stores/useAuthStore';
 import type {
+  CeremonyLevelItem,
   PuraBackendItem,
   PuraFinanceCategory,
   PuraFinanceEntry,
   PuraFinanceSummary,
+  PuraManagerItem,
   CreateFinanceEntryPayload,
   UpdateFinanceEntryPayload,
   PuraPiodalanRecord,
   PuraAcaraItem,
   PuraViewMode,
   CreatePiodalanPayload,
+  UpdatePiodalanPayload,
   CreateAcaraPayload,
+  UpdateAcaraPayload,
   CreatePuraSubmissionPayload,
   PuraSubmission,
 } from '../types/kelolaPura.types';
 import {
+  fetchCeremonyLevels,
   fetchPuraList,
   fetchPuraDetail,
+  deletePura,
+  fetchPuraManagers,
+  addPuraManager,
+  removePuraManager,
   fetchPuraPiodalans,
   fetchPiodalanAcaras,
   createPuraPiodalan,
+  updatePuraPiodalan,
   deletePuraPiodalan,
   createPiodalanAcara,
+  updatePiodalanAcara,
   deletePiodalanAcara,
   fetchFinanceCategories,
   fetchPuraFinance,
@@ -97,6 +108,77 @@ export function usePuraDetailData(puraId: number | string | null) {
  * usePuraPiodalansData mengambil riwayat dan jadwal piodalan resmi pura:
  * GET /api/v1/puras/:id/piodalans
  */
+export function useCeremonyLevelsData() {
+  return useReadQuery<CeremonyLevelItem[]>({
+    queryKey: ['ceremony-levels'],
+    queryFn: ({ signal }) => fetchCeremonyLevels(signal),
+    staleTime: 1000 * 60 * 60 * 24,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function usePuraManagersData(puraId: number | string | null, enabled = true) {
+  const authScope = useAuthQueryScope();
+  return useReadQuery<PuraManagerItem[]>({
+    queryKey: ['pura', 'managers', String(puraId), authScope],
+    meta: { authScoped: true },
+    queryFn: ({ signal }) => (puraId ? fetchPuraManagers(puraId, signal) : []),
+    enabled: Boolean(puraId) && enabled,
+    staleTime: 0,
+  });
+}
+
+export function usePuraAdminMutations(puraId: number | string | null) {
+  const queryClient = useQueryClient();
+  const { showAlert } = useAlertStore();
+
+  const invalidatePura = () => {
+    void queryClient.invalidateQueries({ queryKey: ['piodalan', 'puras', 'all'] });
+    if (puraId) {
+      void queryClient.invalidateQueries({ queryKey: ['pura', 'detail', String(puraId)] });
+      void queryClient.invalidateQueries({ queryKey: ['pura', 'managers', String(puraId)] });
+    }
+  };
+
+  const deletePuraMutation = useMutation({
+    mutationFn: (id: number | string) => deletePura(id),
+    onSuccess: () => {
+      invalidatePura();
+      showAlert('Profil Pura berhasil dihapus!');
+    },
+  });
+
+  const addManagerMutation = useMutation({
+    mutationFn: (userId: number) => {
+      if (!puraId) throw new Error('ID Pura belum dipilih.');
+      return addPuraManager(puraId, userId);
+    },
+    onSuccess: () => {
+      invalidatePura();
+      showAlert('Pengelola Pura berhasil ditambahkan!');
+    },
+  });
+
+  const removeManagerMutation = useMutation({
+    mutationFn: (userId: number) => {
+      if (!puraId) throw new Error('ID Pura belum dipilih.');
+      return removePuraManager(puraId, userId);
+    },
+    onSuccess: () => {
+      invalidatePura();
+      showAlert('Hak pengelola Pura berhasil dicabut!');
+    },
+  });
+
+  return {
+    deletePura: deletePuraMutation.mutateAsync,
+    addManager: addManagerMutation.mutateAsync,
+    removeManager: removeManagerMutation.mutateAsync,
+    isDeletingPura: deletePuraMutation.isPending,
+    isManagingUsers: addManagerMutation.isPending || removeManagerMutation.isPending,
+  };
+}
+
 export function usePuraPiodalansData(puraId: number | string | null) {
   const scope = useAuthQueryScope();
   return useReadQuery<PuraPiodalanRecord[]>({
@@ -147,6 +229,18 @@ export function usePiodalanMutations(puraId: number | string) {
     },
   });
 
+  const updateMutation = useMutation({
+    mutationFn: ({ piodalanId, payload }: { piodalanId: number | string; payload: UpdatePiodalanPayload }) =>
+      updatePuraPiodalan(piodalanId, payload),
+    onSuccess: () => {
+      invalidatePiodalans();
+      showAlert('Jadwal piodalan berhasil diperbarui!');
+    },
+    onError: () => {
+      showAlert('Gagal memperbarui jadwal piodalan.');
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (piodalanId: number | string) => deletePuraPiodalan(piodalanId),
     onSuccess: () => {
@@ -160,8 +254,10 @@ export function usePiodalanMutations(puraId: number | string) {
 
   return {
     createPiodalan: createMutation.mutateAsync,
+    updatePiodalan: updateMutation.mutateAsync,
     deletePiodalan: deleteMutation.mutateAsync,
     isCreating: createMutation.isPending,
+    isUpdating: updateMutation.isPending,
     isDeleting: deleteMutation.isPending,
   };
 }
@@ -193,6 +289,18 @@ export function useAcaraMutations(piodalanId: number | string | null) {
     },
   });
 
+  const updateMutation = useMutation({
+    mutationFn: ({ acaraId, payload }: { acaraId: number | string; payload: UpdateAcaraPayload }) =>
+      updatePiodalanAcara(acaraId, payload),
+    onSuccess: () => {
+      invalidateAcaras();
+      showAlert('Tahapan acara berhasil diperbarui!');
+    },
+    onError: () => {
+      showAlert('Gagal memperbarui tahapan acara.');
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (acaraId: number | string) => deletePiodalanAcara(acaraId),
     onSuccess: () => {
@@ -206,8 +314,10 @@ export function useAcaraMutations(piodalanId: number | string | null) {
 
   return {
     createAcara: createMutation.mutateAsync,
+    updateAcara: updateMutation.mutateAsync,
     deleteAcara: deleteMutation.mutateAsync,
     isCreating: createMutation.isPending,
+    isUpdating: updateMutation.isPending,
     isDeleting: deleteMutation.isPending,
   };
 }
@@ -295,7 +405,8 @@ export function useFinanceMutations(puraId: number | string) {
   // Invalidate seluruh query keuangan untuk pura ini
   const invalidateAllFinance = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['pura', 'finance'] });
-  }, [queryClient]);
+    queryClient.invalidateQueries({ queryKey: ['finance-book', String(puraId)] });
+  }, [queryClient, puraId]);
 
   // Mutasi 1: Tambah Transaksi Kas Baru
   const createMutation = useMutation({
@@ -370,6 +481,12 @@ export function usePuraSubmissions(puraId: string | number, isAdmin: boolean) {
     onSuccess: async (_, { submission, approve }) => {
       showAlert(approve ? 'Usulan disetujui.' : 'Usulan ditolak.');
       if (!approve) return;
+      if (submission.kind === 'finance') {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['pura', 'finance'] }),
+          queryClient.invalidateQueries({ queryKey: ['finance-book', String(puraId)] }),
+        ]);
+      }
       if (submission.kind === 'piodalan') {
         await queryClient.invalidateQueries({ queryKey: ['pura', 'piodalans', String(puraId)] });
       }

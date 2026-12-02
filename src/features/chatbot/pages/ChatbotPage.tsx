@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bot, Check, MessageCircle, Pencil, Plus, Send, Square, Trash2, Wrench, X } from 'lucide-react';
+import { Bot, Check, Crown, MessageCircle, Pencil, Plus, Send, Square, Trash2, Wrench, X } from 'lucide-react';
 import { AppDialog } from '@/components/ui/AppDialog';
-import { hasActivePremium } from '@/lib/subscription';
+import { hasActivePro } from '@/lib/subscription';
 import { authQueryScope, syncAuthSession, useAuthStore } from '@/stores/useAuthStore';
 import { chatApi, sendChat } from '../api/chatApi';
 import type { ChatMessage, ChatQuota, ChatRoom } from '../api/chatApi';
@@ -10,6 +10,7 @@ import { ChatError } from '../api/stream';
 import { relatedLinks } from '../api/relatedLinks';
 import type { RelatedLink } from '../api/relatedLinks';
 import { ChatMessageContent } from '../components/ChatMessageContent';
+import { CHAT_MAX_MESSAGE_LENGTH, getChatCounterState } from '../utils/chatCounter';
 
 const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0e9f90] px-5 text-sm font-bold text-white transition-colors hover:bg-[#0c8a7d] disabled:cursor-not-allowed disabled:opacity-50';
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50';
@@ -25,21 +26,83 @@ function roomLabel(room: ChatRoom) {
   return Number.isNaN(date.getTime()) ? 'Percakapan' : `Percakapan ${new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Makassar' }).format(date)}`;
 }
 
+function formatWitaTime(iso?: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Makassar',
+  }).format(date);
+}
+
 export default function ChatbotPage() {
   const session = useAuthStore();
   const { user, isAuthenticated } = session;
   const scope = authQueryScope(session);
+  const isAdmin = Boolean(
+    user && (user.role.trim().toLowerCase() === 'admin' || user.proSource === 'admin')
+  );
+  const canAccessChat = Boolean(user && (isAdmin || hasActivePro(user)));
   return <div className="space-y-4 pb-2">
     <header className="space-y-1">
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-slate-400"><span>Wargabali</span><span>/</span><span>Layanan</span><span>/</span><span className="font-bold text-teal-700">Asisten Kalender Bali</span></nav>
-      <h1 className="text-2xl font-extrabold tracking-tight text-[#0f172a] sm:text-3xl lg:text-4xl">Asisten Kalender Bali</h1>
-      <p className="max-w-2xl text-xs font-medium leading-relaxed text-slate-500 sm:text-sm">Tanyakan istilah dan keterangan yang tersedia di Kalender Bali dengan bahasa sehari-hari.</p>
+      <h1 className="text-2xl font-extrabold tracking-tight text-[#0f172a] dark:text-slate-100 sm:text-3xl lg:text-4xl">Asisten Kalender Bali</h1>
+      <p className="max-w-2xl text-xs font-medium leading-relaxed text-slate-500 dark:text-slate-400 sm:text-sm">Tanyakan istilah dan keterangan yang tersedia di Kalender Bali dengan bahasa sehari-hari.</p>
     </header>
-    {!isAuthenticated || !user ? <section className="rounded-2xl border border-slate-200/90 bg-white p-7 text-center shadow-xs"><Bot className="mx-auto text-teal-600" size={32} /><h2 className="mt-3 text-lg font-extrabold text-slate-900">Masuk untuk menggunakan asisten</h2><p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">Asisten tersedia untuk pengguna premium aktif dan administrator.</p><Link className={`${primary} mt-5`} to="/login" state={{ from: { pathname: '/chatbot' } }}>Masuk ke akun</Link></section> : <ChatSession key={scope} scope={scope} premiumExpiresAt={user.premiumExpiresAt} isAdmin={user.role.trim().toLowerCase() === 'admin'} />}
+    {!isAuthenticated || !user ? (
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-7 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <Bot className="mx-auto text-teal-600 dark:text-teal-400" size={32} />
+        <h2 className="mt-3 text-lg font-extrabold text-slate-900 dark:text-slate-100">Masuk untuk menggunakan asisten</h2>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          Asisten tersedia khusus untuk <strong>Member Pro</strong> aktif.
+        </p>
+        <Link className={`${primary} mt-5`} to="/login" state={{ from: { pathname: '/chatbot' } }}>Masuk ke akun</Link>
+      </section>
+    ) : !canAccessChat ? (
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-7 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-teal-200/70 bg-[#e6f7f5] text-[#0d9488] dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-400">
+          <Crown size={26} />
+        </div>
+        <span className="mt-4 inline-flex items-center rounded-full border border-teal-200/70 bg-teal-50 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-teal-700 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+          Khusus Member Pro
+        </span>
+        <h2 className="mt-3 text-lg font-extrabold text-slate-900 dark:text-slate-100">Akses Asisten AI Khusus Member Pro</h2>
+        <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          Asisten AI Kalender Bali hanya tersedia untuk <strong>Member Pro</strong> aktif.
+        </p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+          <Link className={primary} to="/premium">Upgrade ke Paket Pro</Link>
+        </div>
+      </section>
+    ) : (
+      <ChatSession
+        key={scope}
+        scope={scope}
+        isPro={user.isPro}
+        proSource={user.proSource}
+        premiumExpiresAt={user.premiumExpiresAt}
+        isAdmin={isAdmin}
+      />
+    )}
   </div>;
 }
 
-function ChatSession({ scope, premiumExpiresAt, isAdmin }: { scope: string; premiumExpiresAt?: string | null; isAdmin: boolean }) {
+function ChatSession({
+  scope,
+  isPro,
+  proSource,
+  premiumExpiresAt,
+  isAdmin,
+}: {
+  scope: string;
+  isPro?: boolean;
+  proSource?: string;
+  premiumExpiresAt?: string | null;
+  isAdmin: boolean;
+}) {
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [room, setRoom] = useState<number | null>(null);
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
@@ -67,7 +130,8 @@ function ChatSession({ scope, premiumExpiresAt, isAdmin }: { scope: string; prem
   const controller = useRef<AbortController | null>(null);
 	const sending = useRef(false);
   const loadVersion = useRef(0);
-  const isExpired = !isAdmin && Boolean(premiumExpiresAt && Number.isFinite(Date.parse(premiumExpiresAt)) && Date.parse(premiumExpiresAt) <= clock);
+  const isExpired = !isAdmin && !hasActivePro({ isPro, proSource, premiumExpiresAt }, clock);
+  const counter = getChatCounterState(draft);
   const lastMessage = messages.at(-1);
   const requiresChoice = lastMessage?.role === 'assistant' && lastMessage.clarification_yes_no === true && lastMessage.id !== dismissedChoiceId;
   const visibleMessages = pendingChoice ? [...messages, pendingChoice] : messages;
@@ -93,10 +157,10 @@ function ChatSession({ scope, premiumExpiresAt, isAdmin }: { scope: string; prem
     return () => window.clearTimeout(timer);
   }, [premiumExpiresAt, isAdmin, clock]);
   useEffect(() => {
-    if (!quota || quota.can_start) return;
+    if (!quota || quota.can_start || quota.unlimited || quota.dev_unlimited || !quota.resets_at) return;
     const reset = Date.parse(quota.resets_at);
     if (!Number.isFinite(reset) || reset <= Date.now()) return;
-    // Setelah reset WITA, ambil saldo baru tanpa menunggu pengguna mengirim pesan.
+    // Setelah reset jendela 5 jam, ambil saldo baru tanpa menunggu pengguna mengirim pesan.
     const timer = window.setTimeout(() => {
       void chatApi.quota().then(value => { if (active.current) setQuota(value); }).catch(() => { if (active.current) setError('Kuota belum dapat diperiksa. Silakan muat ulang.'); });
     }, Math.min(reset - Date.now() + 1000, 2147483647));
@@ -178,8 +242,14 @@ function ChatSession({ scope, premiumExpiresAt, isAdmin }: { scope: string; prem
   async function submit(value: string) {
     const message = value.trim();
     if (!message || sending.current || disabled) return;
-    if (!isCurrentScope() || (!isAdmin && premiumExpiresAt && Number.isFinite(Date.parse(premiumExpiresAt))
-      && !hasActivePremium({ isPremium: true, premiumExpiresAt }))) return;
+    if (
+      Array.from(value).length > CHAT_MAX_MESSAGE_LENGTH ||
+      Array.from(message).length > CHAT_MAX_MESSAGE_LENGTH
+    ) {
+      setError(`Pesan maksimal ${CHAT_MAX_MESSAGE_LENGTH} karakter.`);
+      return;
+    }
+    if (!isCurrentScope() || (!isAdmin && !hasActivePro({ isPro, proSource, premiumExpiresAt }))) return;
 	// Kunci segera agar dua klik cepat tidak membuat dua permintaan berbayar.
 	sending.current = true;
     setBusy(true); setError(''); setErrorCode(''); setStatus('Memahami pertanyaan Anda…'); setDraft('');
@@ -237,7 +307,9 @@ function ChatSession({ scope, premiumExpiresAt, isAdmin }: { scope: string; prem
   }
 
   const isMaintenance = !isAdmin && (quota?.maintenance === true || errorCode === 'CHAT_MAINTENANCE');
-  const disabled = busy || loading || roomLoading || choiceNeedsHistory || !quota?.can_start || isExpired || errorCode === 'PREMIUM_REQUIRED' || isMaintenance;
+  const requiresPro = isExpired || errorCode === 'PRO_REQUIRED' || errorCode === 'PREMIUM_REQUIRED';
+  const resetTime = formatWitaTime(quota?.resets_at);
+  const disabled = busy || loading || roomLoading || choiceNeedsHistory || !quota?.can_start || requiresPro || isMaintenance;
   return <div className="space-y-4">
     {isMaintenance && (
       <div role="alert" className="flex items-center gap-3 rounded-2xl border border-amber-300/80 bg-amber-50 p-4 text-amber-900 shadow-xs dark:border-amber-700/80 dark:bg-amber-950/50 dark:text-amber-200">
@@ -355,13 +427,15 @@ function ChatSession({ scope, premiumExpiresAt, isAdmin }: { scope: string; prem
             )
           )}
         </div>
-        {quota && <div className="mt-4 shrink-0 rounded-xl border border-teal-200/60 bg-[#e6f7f5] p-3">
-          {quota.dev_unlimited ? (
-            <p className="text-xs font-bold text-teal-700">Mode dev lokal · Kuota dinonaktifkan</p>
+        {quota && <div className="mt-4 shrink-0 rounded-xl border border-teal-200/60 bg-[#e6f7f5] p-3 dark:border-teal-800 dark:bg-teal-950/50">
+          {quota.unlimited || quota.dev_unlimited ? (
+            <p className="text-xs font-bold text-teal-700 dark:text-teal-300">Kuota tidak terbatas (Admin)</p>
           ) : <>
-            <span className="text-[11px] font-extrabold uppercase tracking-widest text-teal-700">Sisa kuota hari ini</span>
-            <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{quota.remaining.toLocaleString('id-ID')} <span className="text-xs font-semibold text-slate-500">token</span></p>
-            <p className="mt-1 text-xs text-slate-500">Diperbarui pukul 00.00 WITA</p>
+            <span className="text-[11px] font-extrabold uppercase tracking-widest text-teal-700 dark:text-teal-300">Sisa kuota (jendela 5 jam)</span>
+            <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 dark:text-slate-100">{quota.remaining.toLocaleString('id-ID')} <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">token</span></p>
+            <p className="mt-1 text-xs tabular-nums text-slate-500 dark:text-slate-400">
+              {resetTime ? `Direset pukul ${resetTime} WITA` : 'Jendela 5 jam dimulai saat pesan pertama'}
+            </p>
           </>}
         </div>}
       </aside>
@@ -419,10 +493,17 @@ function ChatSession({ scope, premiumExpiresAt, isAdmin }: { scope: string; prem
               </div>
               <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-300">Mohon menunggu hingga administrator selesai melakukan pemeliharaan.</p>
             </div>
-          ) : isExpired || errorCode === 'PREMIUM_REQUIRED' ? (
-            <div role="alert" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Langganan premium aktif diperlukan untuk mengirim pesan. <Link to="/premium" className="font-bold underline">Lihat paket premium</Link></div>
+          ) : requiresPro ? (
+            <div role="alert" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+              Langganan <strong>Member Pro</strong> aktif diperlukan untuk mengirim pesan.{' '}
+              <Link to="/premium" className="font-bold underline">Upgrade ke Paket Pro</Link>
+            </div>
           ) : quota && !quota.can_start ? (
-            <div role="alert" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Sisa kuota hari ini belum cukup untuk memulai pesan. Kuota diperbarui pukul 00.00 WITA. <button type="button" onClick={() => void refresh()} className="font-bold underline">Periksa kembali</button></div>
+            <div role="alert" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+              Sisa kuota jendela 5 jam belum cukup untuk memulai pesan.
+              {resetTime ? <span className="tabular-nums"> Direset pukul {resetTime} WITA.</span> : ''}{' '}
+              <button type="button" onClick={() => void refresh()} className="font-bold underline">Periksa kembali</button>
+            </div>
           ) : null}
           {error && !isMaintenance && <div role="alert" className="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error} {(loading || !quota) && <button type="button" onClick={() => void refresh()} className="ml-2 font-bold underline">Coba lagi</button>}</div>}
           {choiceNeedsHistory && room !== null && <button type="button" className={`${secondary} mb-3`} disabled={roomLoading} onClick={() => void openRoom(room)}>Periksa histori</button>}
@@ -443,7 +524,6 @@ function ChatSession({ scope, premiumExpiresAt, isAdmin }: { scope: string; prem
                   event.currentTarget.form?.requestSubmit();
                 }}
                 enterKeyHint="send"
-                maxLength={4000}
                 rows={1}
                 disabled={disabled}
                 placeholder={isMaintenance ? 'Chatbot sedang dalam pemeliharaan…' : 'Tulis pertanyaan Anda…'}
@@ -461,9 +541,24 @@ function ChatSession({ scope, premiumExpiresAt, isAdmin }: { scope: string; prem
               >
                 <Square size={16} aria-hidden="true" /> Hentikan
               </button>
-            ) : <button type="submit" className={primary} disabled={disabled || !draft.trim()} aria-label="Kirim pesan"><Send size={16} /><span className="hidden sm:inline">Kirim</span></button>}
+            ) : <button type="submit" className={primary} disabled={disabled || !draft.trim() || counter.isOverLimit} aria-label="Kirim pesan"><Send size={16} /><span className="hidden sm:inline">Kirim</span></button>}
           </form>
-          <p className="mt-2 text-xs text-slate-400">Jawaban menggunakan informasi yang tersedia di Kalender Bali.</p>
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-400">
+            <p>Jawaban menggunakan informasi yang tersedia di Kalender Bali.</p>
+            {!requiresChoice && counter.visible && (
+              <span
+                aria-live="polite"
+                aria-label={counter.ariaLabel}
+                className={`tabular-nums shrink-0 font-bold ${
+                  counter.tone === 'error'
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                {counter.remaining}
+              </span>
+            )}
+          </div>
         </div>
       </section>
     </div>

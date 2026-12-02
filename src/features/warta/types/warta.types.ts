@@ -143,6 +143,9 @@ export interface UpdateArticlePayload {
   /** URL gambar baru jika tidak menggunakan file picker (opsional) */
   imageUrl?: string;
 
+  /** Hapus gambar sampul lama secara eksplisit (opsional) */
+  remove_image?: boolean;
+
   /** Tanggal mulai tayang di beranda (opsional) */
   show_at_home_page_from?: string;
 

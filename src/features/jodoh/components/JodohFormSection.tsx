@@ -226,7 +226,7 @@ export const JodohFormSection: React.FC<JodohFormSectionProps> = ({
                 if (errorMessage) setErrorMessage(null);
               }}
               placeholder="dd/mm/yyyy"
-              minYear={1800}
+              minYear={1900}
               allowFuture={false}
               className="w-full"
             />
@@ -285,7 +285,7 @@ export const JodohFormSection: React.FC<JodohFormSectionProps> = ({
                 if (errorMessage) setErrorMessage(null);
               }}
               placeholder="dd/mm/yyyy"
-              minYear={1800}
+              minYear={1900}
               allowFuture={false}
               className="w-full"
             />

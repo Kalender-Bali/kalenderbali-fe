@@ -19,6 +19,7 @@ import { createPortal } from 'react-dom';
 import { X, Upload, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
 import type { ArticleBackendItem, CreateArticlePayload, UpdateArticlePayload, WartaFormMode } from '../types/warta.types';
 import { getArticleImageUrl } from '../api/wartaApi';
+import { useAuthStore } from '@/stores/useAuthStore';
 
 interface WartaFormModalProps {
   /** Penanda apakah modal form sedang terbuka */
@@ -53,12 +54,22 @@ const WartaFormDialogContent: React.FC<Omit<WartaFormModalProps, 'isOpen'>> = ({
   onClose,
   onSubmit,
 }) => {
+  const isAdmin = useAuthStore((s) => s.user?.role?.toLowerCase() === 'admin');
+  const formatDateInput = (value?: string | null) => (value ? value.slice(0, 10) : '');
+
   // Inisialisasi nilai awal formulir secara langsung
   const [title, setTitle] = useState(mode === 'edit' && initialData ? initialData.title || '' : '');
   const [content, setContent] = useState(mode === 'edit' && initialData ? initialData.content || '' : '');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [removedExistingImage, setRemovedExistingImage] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string>(
     mode === 'edit' && initialData?.image ? getArticleImageUrl(initialData.image) : ''
+  );
+  const [showAtHomePageFrom, setShowAtHomePageFrom] = useState(
+    mode === 'edit' && initialData ? formatDateInput(initialData.show_at_home_page_from) : ''
+  );
+  const [showAtHomePageUntil, setShowAtHomePageUntil] = useState(
+    mode === 'edit' && initialData ? formatDateInput(initialData.show_at_home_page_until) : ''
   );
   const [validationError, setValidationError] = useState<string>('');
 
@@ -103,6 +114,7 @@ const WartaFormDialogContent: React.FC<Omit<WartaFormModalProps, 'isOpen'>> = ({
     }
 
     setSelectedFile(file);
+    setRemovedExistingImage(false);
     const objectUrl = URL.createObjectURL(file);
     setPreviewUrl(objectUrl);
   };
@@ -125,11 +137,31 @@ const WartaFormDialogContent: React.FC<Omit<WartaFormModalProps, 'isOpen'>> = ({
       return;
     }
 
-    onSubmit({
+    if (isAdmin && showAtHomePageFrom && showAtHomePageUntil && showAtHomePageUntil < showAtHomePageFrom) {
+      setValidationError('Tanggal akhir tayang beranda tidak boleh lebih awal dari tanggal mulai.');
+      return;
+    }
+
+    const basePayload = {
       title: trimmedTitle,
       content: trimmedContent,
       imageFile: selectedFile,
-    });
+      ...(isAdmin
+        ? {
+            show_at_home_page_from: showAtHomePageFrom || undefined,
+            show_at_home_page_until: showAtHomePageUntil || undefined,
+          }
+        : {}),
+    };
+
+    if (mode === 'edit') {
+      onSubmit({
+        ...basePayload,
+        ...(removedExistingImage && !selectedFile ? { remove_image: true } : {}),
+      });
+    } else {
+      onSubmit(basePayload);
+    }
   };
 
   return (
@@ -217,6 +249,9 @@ const WartaFormDialogContent: React.FC<Omit<WartaFormModalProps, 'isOpen'>> = ({
                     onClick={() => {
                       setSelectedFile(null);
                       setPreviewUrl('');
+                      if (mode === 'edit' && initialData?.image) {
+                        setRemovedExistingImage(true);
+                      }
                       if (fileInputRef.current) fileInputRef.current.value = '';
                     }}
                     className="absolute top-2 right-2 min-w-8 min-h-8 rounded-lg bg-slate-900/70 hover:bg-slate-900 text-white flex items-center justify-center transition-all cursor-pointer"
@@ -256,6 +291,39 @@ const WartaFormDialogContent: React.FC<Omit<WartaFormModalProps, 'isOpen'>> = ({
               />
             </div>
           </div>
+
+          {/* Jadwal Tayang Beranda (Khusus Admin) */}
+          {isAdmin && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+              <div>
+                <label htmlFor="warta-home-from" className="text-[11px] font-extrabold text-slate-500 uppercase tracking-widest block mb-1.5">
+                  TAMPIL DI BERANDA MULAI (OPSIONAL)
+                </label>
+                <input
+                  id="warta-home-from"
+                  type="date"
+                  value={showAtHomePageFrom}
+                  onChange={(e) => setShowAtHomePageFrom(e.target.value)}
+                  disabled={isSubmitting}
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <label htmlFor="warta-home-until" className="text-[11px] font-extrabold text-slate-500 uppercase tracking-widest block mb-1.5">
+                  SAMPAI TANGGAL (OPSIONAL)
+                </label>
+                <input
+                  id="warta-home-until"
+                  type="date"
+                  min={showAtHomePageFrom || undefined}
+                  value={showAtHomePageUntil}
+                  onChange={(e) => setShowAtHomePageUntil(e.target.value)}
+                  disabled={isSubmitting}
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all disabled:opacity-50"
+                />
+              </div>
+            </div>
+          )}
 
           {/* Input Konten Isi Warta */}
           <div>

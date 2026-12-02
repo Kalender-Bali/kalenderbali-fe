@@ -11,6 +11,9 @@ import {
   Coins,
   Globe,
   Info,
+  Pencil,
+  Users,
+  Trash2,
 } from 'lucide-react';
 import { safeHttpUrl, telephoneHref } from '@/lib/safeNavigation';
 import type { PuraBackendItem } from '../types/kelolaPura.types';
@@ -35,9 +38,14 @@ import {
 interface PuraDetailModalProps {
   isOpen: boolean;
   pura: PuraBackendItem | null;
+  canEdit?: boolean;
+  isAdmin?: boolean;
   onClose: () => void;
   onViewPiodalan: (puraId: number) => void;
   onViewKeuangan: (puraId: number) => void;
+  onEdit?: (pura: PuraBackendItem) => void;
+  onManageManagers?: (pura: PuraBackendItem) => void;
+  onDelete?: (pura: PuraBackendItem) => void;
 }
 
 /**
@@ -58,9 +66,14 @@ interface PuraDetailModalProps {
 export const PuraDetailModal: React.FC<PuraDetailModalProps> = ({
   isOpen,
   pura,
+  canEdit = false,
+  isAdmin = false,
   onClose,
   onViewPiodalan,
   onViewKeuangan,
+  onEdit,
+  onManageManagers,
+  onDelete,
 }) => {
   // ============================================================================
   // 1. MANAJEMEN EVENT KEYBOARD (ESC) & PENGUNCIAN SCROLL BODY
@@ -325,9 +338,45 @@ export const PuraDetailModal: React.FC<PuraDetailModalProps> = ({
         </div>
 
         {/* ================================================================== */}
-        {/* FOOTER MODAL: AKSI TERPADU (TUTUP, PIODALAN, KEUANGAN)             */}
+        {/* FOOTER MODAL: AKSI TERPADU (TUTUP, PIODALAN, KEUANGAN, KELOLA)      */}
         {/* ================================================================== */}
-        <div className="bg-slate-50/80 dark:bg-slate-900 p-4 sm:p-5 border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
+        <div className="bg-slate-50/80 dark:bg-slate-900 p-4 sm:p-5 border-t border-slate-200/80 dark:border-slate-800 space-y-3 shrink-0">
+          {(canEdit || isAdmin) && (
+            <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-200/70 dark:border-slate-800">
+              {canEdit && onEdit && (
+                <button
+                  type="button"
+                  onClick={() => onEdit(pura)}
+                  className="min-h-10 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-[#0e9f90]" aria-hidden="true" />
+                  <span>Edit Profil Pura</span>
+                </button>
+              )}
+              {isAdmin && onManageManagers && (
+                <button
+                  type="button"
+                  onClick={() => onManageManagers(pura)}
+                  className="min-h-10 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <Users className="w-3.5 h-3.5 text-[#0e9f90]" aria-hidden="true" />
+                  <span>Kelola Pengelola</span>
+                </button>
+              )}
+              {isAdmin && onDelete && (
+                <button
+                  type="button"
+                  onClick={() => onDelete(pura)}
+                  className="min-h-10 inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Hapus Pura</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
           {/* Tombol Tutup Sisi Kiri */}
           <button
             type="button"
@@ -367,6 +416,7 @@ export const PuraDetailModal: React.FC<PuraDetailModalProps> = ({
               <Coins className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
               <span>Transparansi Kas Pura</span>
             </button>
+          </div>
           </div>
         </div>
       </div>

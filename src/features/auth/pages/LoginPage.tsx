@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
+import { Eye, EyeOff, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import AuthCardLayout from '../components/AuthCardLayout';
 import GoogleAuthButton from '../components/GoogleAuthButton';
 import EmailVerificationModal from '../components/EmailVerificationModal';
@@ -33,6 +33,9 @@ export default function LoginPage() {
   const { isAuthenticated } = useAuthStore();
 
   const from = loginReturnPath(location.state?.from);
+  const passwordChanged = Boolean(
+    (location.state as { passwordChanged?: boolean } | null)?.passwordChanged
+  );
 
   // State Formulir
   const [email, setEmail] = useState('');
@@ -184,6 +187,16 @@ export default function LoginPage() {
           </>
         }
       >
+        {/* Banner Info Sukses Ubah Kata Sandi */}
+        {passwordChanged && !errorMessage && (
+          <div role="status" className="mb-4 p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-emerald-800 dark:text-emerald-300 text-xs flex items-start gap-2.5">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" />
+            <span className="leading-snug">
+              Kata sandi berhasil diubah. Silakan masuk kembali dengan kata sandi baru Anda.
+            </span>
+          </div>
+        )}
+
         {/* Banner Pesan Error */}
         {errorMessage && (
           <div role="alert" className="mb-4 p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2.5">

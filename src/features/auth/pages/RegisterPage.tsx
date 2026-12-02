@@ -68,6 +68,12 @@ export default function RegisterPage() {
       return;
     }
 
+    const cleanedPhone = phone.trim().replace(/[\s-]/g, '');
+    if (cleanedPhone && !/^\+?[0-9]{8,15}$/.test(cleanedPhone)) {
+      setErrorMessage('Nomor telepon harus 8–15 digit angka (boleh diawali +).');
+      return;
+    }
+
     if (!isValidNewPassword(password)) {
       setErrorMessage(passwordRequirements);
       return;
@@ -86,7 +92,7 @@ export default function RegisterPage() {
       await authService.register({
         name: name.trim(),
         email: email.trim(),
-        phone: phone.trim() || undefined,
+        phone: cleanedPhone || undefined,
         password,
       });
 

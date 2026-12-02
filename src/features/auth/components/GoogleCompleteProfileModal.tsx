@@ -1,6 +1,6 @@
 import { toApiError } from '@/lib/apiError';
 import { useState, useEffect } from 'react';
-import { UserCheck, X, AlertCircle, Loader2 } from 'lucide-react';
+import { UserCheck, X, AlertCircle, Loader2, Eye, EyeOff } from 'lucide-react';
 import { isValidNewPassword, passwordRequirements } from '../passwordPolicy';
 import { authService } from '../services/authService';
 import type { LoginResponse } from '../types/auth.types';
@@ -45,6 +45,9 @@ export default function GoogleCompleteProfileModal({
   const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -62,8 +65,17 @@ export default function GoogleCompleteProfileModal({
   // Handler submit registrasi akun Google ke backend
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanedPhone = phone.trim().replace(/[\s-]/g, '');
+    if (cleanedPhone && !/^\+?[0-9]{8,15}$/.test(cleanedPhone)) {
+      setErrorMessage('Nomor telepon harus 8–15 digit angka (boleh diawali +).');
+      return;
+    }
     if (!isValidNewPassword(password)) {
       setErrorMessage(passwordRequirements);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setErrorMessage('Konfirmasi kata sandi tidak cocok.');
       return;
     }
 
@@ -74,7 +86,7 @@ export default function GoogleCompleteProfileModal({
       const response = await authService.googleRegister({
         id_token: idToken,
         name: name.trim(),
-        phone: phone.trim(),
+        phone: cleanedPhone,
         password,
       });
 
@@ -176,27 +188,64 @@ export default function GoogleCompleteProfileModal({
             <label htmlFor="google-new-password" className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block">
               BUAT KATA SANDI AKUN
             </label>
-            <input
-              id="google-new-password"
-              type="password"
-              required
-              autoComplete="new-password"
-              aria-describedby="google-password-requirements"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Masukkan kata sandi"
-              className="w-full h-11 px-4 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all"
-            />
+            <div className="relative">
+              <input
+                id="google-new-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="new-password"
+                aria-describedby="google-password-requirements"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan kata sandi"
+                className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
             <p id="google-password-requirements" className="text-xs text-slate-500">{passwordRequirements}</p>
             <p className="text-[10px] text-slate-400 mt-1">
               Kata sandi ini dapat Anda gunakan untuk login manual jika tidak menggunakan Google.
             </p>
           </div>
 
+          {/* Konfirmasi Kata Sandi */}
+          <div className="space-y-1">
+            <label htmlFor="google-confirm-password" className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block">
+              KONFIRMASI KATA SANDI
+            </label>
+            <div className="relative">
+              <input
+                id="google-confirm-password"
+                type={showConfirmPassword ? 'text' : 'password'}
+                required
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Ulangi kata sandi"
+                className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label={showConfirmPassword ? 'Sembunyikan konfirmasi kata sandi' : 'Lihat konfirmasi kata sandi'}
+              >
+                {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
+
           {/* Tombol Simpan */}
           <button
             type="submit"
-            disabled={isLoading || !name || !password}
+            disabled={isLoading || !name || !password || !confirmPassword}
             className="w-full h-11 px-6 rounded-xl bg-[#0e9f90] hover:bg-[#0c8a7d] active:bg-[#0a756a] text-white font-bold text-sm shadow-xs transition-all active:scale-98 cursor-pointer inline-flex items-center justify-center gap-2 [touch-action:manipulation] disabled:opacity-50 mt-3"
           >
             {isLoading ? (

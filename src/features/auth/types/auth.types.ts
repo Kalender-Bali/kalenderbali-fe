@@ -166,6 +166,18 @@ export interface ResetPasswordResponse {
   message: string;
 }
 
+/**
+ * Payload ubah kata sandi pengguna aktif untuk endpoint PUT /api/v1/users/password
+ */
+export interface ChangePasswordRequest {
+  old_password: string;
+  new_password: string;
+}
+
+export interface ChangePasswordResponse {
+  message: string;
+}
+
 // ==============================================================================
 // 5. AUTENTIKASI GOOGLE OAUTH 2.0
 // ==============================================================================
@@ -252,6 +264,10 @@ export interface BackendUserProfile {
   avatar: string;
   contribution_status: string | null;
   is_premium: boolean;
+  is_pro?: boolean;
+  plan_tier?: 'free' | 'premium' | 'pro';
+  premium_source?: string;
+  pro_source?: string;
   premium_expires_at?: string | null;
   created_at: string;
   updated_at: string;
@@ -276,11 +292,29 @@ export interface UserSubscriptionData {
   /** Status keaktifan paket premium saat ini */
   is_premium: boolean;
 
-  /** Waktu kedaluwarsa masa aktif langganan premium (ISO timestamp) */
+  /** Status keaktifan paket pro saat ini */
+  is_pro?: boolean;
+
+  /** Tingkatan paket aktif dari backend ('free' | 'premium' | 'pro') */
+  plan_tier?: 'free' | 'premium' | 'pro';
+
+  /** Sumber hak akses premium ('subscription' | 'contributor' | 'admin' | '') */
+  premium_source?: string;
+
+  /** Sumber hak akses pro ('subscription' | 'admin' | '') */
+  pro_source?: string;
+
+  /** Waktu kedaluwarsa masa aktif langganan aktif (ISO timestamp) */
   active_until?: string | null;
 
   /** Nama atau ID produk langganan yang sedang aktif */
-  active_product?: string;
+  active_product?: string | null;
+
+  /** Tanggal berakhirnya sisa Premium yang sedang di-pause akibat upgrade Pro */
+  paused_premium_until?: string | null;
+
+  /** Jumlah hari sisa Premium yang sedang di-pause */
+  paused_premium_days?: number;
 }
 
 /**
@@ -293,8 +327,9 @@ export interface UserSubscriptionResponse {
 /**
  * Label tingkatan akun pengguna di antarmuka (Frontend UI Tier):
  * - 'Admin'   : Pengguna dengan hak akses sistem (role backend 'admin')
- * - 'Premium' : Pengguna dengan transaksi sah yang masih aktif di tabel store_purchases
- * - 'Free'    : Pengguna biasa (guest/member) tanpa transaksi premium aktif atau sudah kedaluwarsa
+ * - 'Pro'     : Pengguna dengan transaksi Pro sah yang masih aktif di tabel store_purchases
+ * - 'Premium' : Pengguna dengan transaksi Premium sah yang masih aktif atau hak kontributor
+ * - 'Free'    : Pengguna biasa (guest/member) tanpa transaksi aktif atau sudah kedaluwarsa
  */
-export type UserTier = 'Admin' | 'Premium' | 'Free';
+export type UserTier = 'Admin' | 'Pro' | 'Premium' | 'Free';
 

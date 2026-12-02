@@ -4,12 +4,14 @@
  * ==============================================================================
  */
 
+export type AdminMemberRole = 'user' | 'contributor' | 'admin';
+
 export interface AdminMemberItem {
   id: string;
   name: string;
   email: string;
   phone?: string | null;
-  role: 'Admin' | 'Member' | 'Guest' | string;
+  role: AdminMemberRole | string;
   is_verified: boolean;
   avatar_url?: string | null;
   description?: string;
@@ -34,7 +36,7 @@ export interface AdminPurchaseItem {
 }
 
 export interface UpdateRolePayload {
-  role: 'Admin' | 'Member';
+  role: AdminMemberRole;
 }
 
 export interface ApproveContributorPayload {

@@ -53,7 +53,7 @@ function WartaSession() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, isAuthenticated } = useAuthStore();
   const isAdmin = Boolean(user && user.role?.toLowerCase() === 'admin');
-  const canWrite = isAdmin || ['member', 'contributor'].includes(user?.role?.trim().toLowerCase() ?? '');
+  const canWrite = isAdmin || (user?.role?.trim().toLowerCase() ?? '') === 'contributor';
   const [showContributor, setShowContributor] = useState(() => searchParams.has('contributor_action') && !canWrite);
   const [showSubmissions, setShowSubmissions] = useState(false);
 

@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Sparkles, RefreshCw, AlertCircle } from 'lucide-react';
 import { VerseCard } from '../components/VerseCard';
-import { GuestUnlockBanner } from '../components/GuestUnlockBanner';
 import { useTopicDetail } from '../hooks/useBhagawadGita';
 
 /**
@@ -79,7 +78,7 @@ export default function BhagawadGitaTopicPage() {
     );
   }
 
-  const { topic, verses, is_locked, total_count, preview_count } = detail;
+  const { topic, verses } = detail;
 
   return (
     <div className="space-y-6 pb-12">
@@ -155,7 +154,7 @@ export default function BhagawadGitaTopicPage() {
         <h2 className="text-base sm:text-lg font-extrabold text-[#0f172a] tracking-tight flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-[#0d9488]" />
           <span>
-            Daftar Sloka Terpilih ({verses.length}{is_locked ? ` dari ${total_count}` : ''})
+            Daftar Sloka Terpilih ({verses.length})
           </span>
         </h2>
       </div>
@@ -172,16 +171,6 @@ export default function BhagawadGitaTopicPage() {
           />
         ))}
       </div>
-
-      {/* ---------------------------------------------------------------------- */}
-      {/* 5. BANNER AKSES PENUH JIKA TIERING GUEST TERKUNCI                      */}
-      {/* ---------------------------------------------------------------------- */}
-      {is_locked && (
-        <GuestUnlockBanner
-          totalVerses={total_count}
-          previewCount={preview_count}
-        />
-      )}
     </div>
   );
 }

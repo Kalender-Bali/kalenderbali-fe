@@ -5,8 +5,22 @@ import type { ChatStatus } from './stream';
 
 export interface ChatRoom { id: number; title?: string; created_at: string; expires_at: string | null }
 export interface ChatMessage { id: number; role: 'user' | 'assistant'; content: string; created_at: string; references?: unknown; clarification_yes_no?: boolean }
-export interface ChatQuota { date: string; limit: number; used: number; remaining: number; resets_at: string; can_start: boolean; required_reservation: number; maintenance?: boolean; dev_unlimited?: boolean }
-export interface ChatSettings { maintenance: boolean; premium_daily_tokens: number; admin_daily_tokens: number }
+export interface ChatQuota {
+  window_started_at?: string | null;
+  limit: number;
+  used: number;
+  remaining: number;
+  resets_at?: string | null;
+  can_start: boolean;
+  required_reservation: number;
+  unlimited?: boolean;
+  maintenance?: boolean;
+  dev_unlimited?: boolean;
+}
+export interface ChatSettings {
+  maintenance: boolean;
+  pro_window_tokens: number;
+}
 export interface ChatStat { date: string; state: string; outcome: string | null; feature: string | null; clarification_reason: string | null; count: number; tokens: number; unconfirmed_reserved_tokens: number; average_duration_ms: number | null }
 export interface ChatStats { data: ChatStat[]; cache_stats_available: boolean; clarification_stats_available: boolean }
 
@@ -23,7 +37,14 @@ export const chatApi = {
   async renameRoom(id: number, title: string) { return (await apiClient.put<Envelope<ChatRoom>>(`/chat/rooms/${roomId(id)}`, { title })).data.data; },
   async quota() { return (await apiClient.get<Envelope<ChatQuota>>('/chat/quota')).data.data; },
   async settings() { return (await apiClient.get<Envelope<ChatSettings>>('/admin/chat/settings')).data.data; },
-  async saveSettings(settings: ChatSettings) { return (await apiClient.put<Envelope<ChatSettings>>('/admin/chat/settings', settings)).data.data; },
+  async saveSettings(settings: ChatSettings) {
+    return (
+      await apiClient.put<Envelope<ChatSettings>>('/admin/chat/settings', {
+        maintenance: settings.maintenance,
+        pro_window_tokens: settings.pro_window_tokens,
+      })
+    ).data.data;
+  },
   async stats() { return (await apiClient.get<ChatStats>('/admin/chat/stats')).data; },
 };
 

@@ -219,7 +219,7 @@ export default function KeteranganDetailPage() {
           {category?.description ||
             'Katalog rincian elemen dan makna filosofis penanggalan Bali.'}
         </p>
-        {role && ['contributor', 'member', 'admin'].includes(role) && <button type="button" className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setShowSubmissions(true)}>Pengajuan Keterangan</button>}
+        {role && ['contributor', 'admin'].includes(role) && <button type="button" className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setShowSubmissions(true)}>Pengajuan Keterangan</button>}
       </div>
 
       {/* =================================================================== */}

@@ -31,14 +31,21 @@ import { RamalanSifatResultSectionSkeleton } from '../components/RamalanSifatSke
 export default function RamalanSifatPage() {
   const {
     data,
+    entries,
+    activeParticipantIndex,
+    setActiveParticipantIndex,
+    addParticipant,
+    removeParticipant,
+    updateParticipant,
+    localFormError,
     isLoading,
     isFetching,
     isError,
     error,
     refetch,
-    activeParams,
     hasActiveSearch,
     executeSearch,
+    resetSearch,
   } = useRamalanSifat();
 
   // Ref kontainer form untuk aksi scroll halus saat pengguna klik tombol "Ubah"
@@ -58,10 +65,6 @@ export default function RamalanSifatPage() {
   // -------------------------------------------------------------------------
   // BLOK 2: HANDLER PENGIRIMAN PENCARIAN & MODIFIKASI TANGGAL
   // -------------------------------------------------------------------------
-  const handleFormSubmit = (birthDate: string, sebelumJam6: boolean) => {
-    executeSearch(birthDate, sebelumJam6);
-  };
-
   const handleModifySearch = () => {
     if (formSectionRef.current) {
       formSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -80,10 +83,14 @@ export default function RamalanSifatPage() {
       {/* ===================================================================== */}
       <div ref={formSectionRef}>
         <RamalanSifatForm
-          initialBirthDate={activeParams?.tanggal_lahir || ''}
-          initialSebelumJam6={activeParams?.sebelum_jam_6 || false}
-          onSubmit={handleFormSubmit}
+          entries={entries}
+          onAddParticipant={addParticipant}
+          onRemoveParticipant={removeParticipant}
+          onUpdateParticipant={updateParticipant}
+          onSubmit={executeSearch}
+          onReset={resetSearch}
           isLoading={isLoading || isFetching}
+          errorMessage={localFormError}
         />
       </div>
 
@@ -123,8 +130,9 @@ export default function RamalanSifatPage() {
       {/* Skenario C: Data Berhasil Dimuat (100% Real Data Dari Go Backend) */}
       {data && !isLoading && (
         <RamalanSifatResultSection
-          key={`${activeParams?.tanggal_lahir ?? ''}-${activeParams?.sebelum_jam_6 ?? false}`}
           data={data}
+          activeIndex={activeParticipantIndex}
+          onSelectParticipant={setActiveParticipantIndex}
           onModifySearch={handleModifySearch}
         />
       )}

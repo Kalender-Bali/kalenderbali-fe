@@ -1,45 +1,104 @@
 import { apiArray, apiObject } from '@/lib/apiResponse';
 import { toApiError } from '@/lib/apiError';
 import { apiClient } from '@/lib/axios';
-import type {
-  SubscriptionProduct,
-  UserEntitlement,
-  PurchaseHistoryItem,
-  MidtransOrderResponse,
+import {
+  PremiumApiError,
+  type SubscriptionProduct,
+  type UserEntitlement,
+  type PurchaseHistoryItem,
+  type MidtransOrderResponse,
+  type MidtransClientConfig,
 } from '../types/premium.types';
+
+function extractErrorMessage(caught: unknown, fallback: string): string {
+  const error = toApiError(caught);
+  const rawErr: unknown = error.response?.data?.error;
+  const rawErrMessage =
+    typeof rawErr === 'object' && rawErr !== null && 'message' in rawErr && typeof (rawErr as { message?: unknown }).message === 'string'
+      ? (rawErr as { message: string }).message
+      : typeof rawErr === 'string'
+      ? rawErr
+      : undefined;
+  return (
+    error.response?.data?.message ||
+    rawErrMessage ||
+    error.message ||
+    fallback
+  );
+}
+
+function toPremiumError(caught: unknown, fallback: string): PremiumApiError {
+  const error = toApiError(caught);
+  const status = error.status ?? error.response?.status;
+  const rawErr: unknown = error.response?.data?.error;
+  const rawErrCode =
+    typeof rawErr === 'object' && rawErr !== null && 'code' in rawErr && typeof (rawErr as { code?: unknown }).code === 'string'
+      ? (rawErr as { code: string }).code
+      : undefined;
+  const code =
+    error.code ||
+    error.response?.data?.code ||
+    rawErrCode;
+  const rawPending = error.pendingOrder ?? error.response?.data?.pending_order;
+  const pendingOrder =
+    rawPending && typeof rawPending === 'object'
+      ? (rawPending as PurchaseHistoryItem)
+      : null;
+
+  return new PremiumApiError(extractErrorMessage(caught, fallback), {
+    status,
+    code,
+    pendingOrder,
+    cause: caught,
+  });
+}
 
 /**
  * ==============================================================================
  * LAPISAN API: MEMBER PREMIUM & TRANSAKSI PEMBAYARAN
  * ==============================================================================
  * Mengatur seluruh panggilan jaringan HTTP langsung ke endpoint resmi backend Go:
- *  1. GET /api/v1/subscription-products   -> Katalog paket langganan riil
- *  2. GET /api/v1/purchases/my-active-product -> Status aktif langganan pengguna
- *  3. GET /api/v1/purchases/my-purchases      -> Riwayat riil transaksi pengguna
- *  4. POST /api/v1/purchases/midtrans         -> Inisiasi order token Midtrans
+ *  1. GET  /api/v1/subscription-products             -> Katalog paket langganan riil
+ *  2. GET  /api/v1/purchases/my-active-product       -> Status aktif langganan pengguna
+ *  3. GET  /api/v1/purchases/my-purchases            -> Riwayat riil transaksi pengguna
+ *  4. POST /api/v1/purchases/midtrans                -> Inisiasi order token Midtrans
+ *  5. POST /api/v1/purchases/midtrans/:order_id/sync   -> Sinkronisasi status order Midtrans
+ *  6. POST /api/v1/purchases/midtrans/:order_id/cancel -> Batalkan order pending Midtrans
  * ==============================================================================
  */
 
 export const premiumApi = {
   /**
+   * Mengambil katalog paket produk langganan beserta konfigurasi Snap publik dari backend
+   * Endpoint: GET /api/v1/subscription-products (Publik)
+   */
+  async getSubscriptionCatalog(): Promise<{
+    products: SubscriptionProduct[];
+    midtrans?: MidtransClientConfig;
+  }> {
+    try {
+      const response = await apiClient.get<{
+        data: SubscriptionProduct[];
+        midtrans?: MidtransClientConfig;
+      }>('/subscription-products');
+      return {
+        products: apiArray<SubscriptionProduct>(response.data?.data),
+        midtrans: response.data?.midtrans,
+      };
+    } catch (caught) {
+      throw new Error(extractErrorMessage(caught, 'Gagal memuat daftar paket langganan dari server.'), {
+        cause: caught,
+      });
+    }
+  },
+
+  /**
    * Mengambil daftar paket produk langganan yang tersedia dari PostgreSQL
    * Endpoint: GET /api/v1/subscription-products (Publik)
    */
   async getSubscriptionProducts(): Promise<SubscriptionProduct[]> {
-    try {
-      const response = await apiClient.get<{ data: SubscriptionProduct[] }>(
-        '/subscription-products'
-      );
-      return apiArray<SubscriptionProduct>(response.data?.data);
-    } catch (caught) {
-      const error = toApiError(caught);
-      const message =
-        error.response?.data?.message ||
-        error.response?.data?.error?.message ||
-        error.message ||
-        'Gagal memuat daftar paket langganan dari server.';
-      throw new Error(message, { cause: caught });
-    }
+    const catalog = await this.getSubscriptionCatalog();
+    return catalog.products;
   },
 
   /**
@@ -52,16 +111,14 @@ export const premiumApi = {
         '/purchases/my-active-product'
       );
       const subscription = apiObject<UserEntitlement>(response.data?.data);
-      if (typeof subscription.is_premium !== 'boolean') throw new Error('Respons status langganan tidak valid. Silakan coba lagi.');
+      if (typeof subscription.is_premium !== 'boolean') {
+        throw new Error('Respons status langganan tidak valid. Silakan coba lagi.');
+      }
       return subscription;
     } catch (caught) {
-      const error = toApiError(caught);
-      const message =
-        error.response?.data?.message ||
-        error.response?.data?.error?.message ||
-        error.message ||
-        'Gagal memeriksa status langganan aktif.';
-      throw new Error(message, { cause: caught });
+      throw new Error(extractErrorMessage(caught, 'Gagal memeriksa status langganan aktif.'), {
+        cause: caught,
+      });
     }
   },
 
@@ -76,22 +133,15 @@ export const premiumApi = {
       );
       return apiArray<PurchaseHistoryItem>(response.data?.data);
     } catch (caught) {
-      const error = toApiError(caught);
-      const message =
-        error.response?.data?.message ||
-        error.response?.data?.error?.message ||
-        error.message ||
-        'Gagal memuat riwayat transaksi pembayaran.';
-      throw new Error(message, { cause: caught });
+      throw new Error(extractErrorMessage(caught, 'Gagal memuat riwayat transaksi pembayaran.'), {
+        cause: caught,
+      });
     }
   },
 
   /**
-   * Memulai pesanan pembelian paket premium ke Midtrans Payment Gateway
+   * Memulai pesanan pembelian paket premium/pro ke Midtrans Payment Gateway
    * Endpoint: POST /api/v1/purchases/midtrans (Harus login)
-   *
-   * @param productId Identifier paket produk (contoh: "member_premium_bulanan_1")
-   * @returns Data pesanan berisi order_id, snap token, dan redirect_url
    */
   async createMidtransOrder(productId: string): Promise<MidtransOrderResponse> {
     try {
@@ -108,14 +158,49 @@ export const premiumApi = {
 
       return response.data.data;
     } catch (caught) {
-      const error = toApiError(caught);
-      const message =
-        error.response?.data?.message ||
-        error.response?.data?.error?.message ||
-        error.message ||
-        'Gagal memulai proses transaksi pembayaran. Silakan coba lagi.';
-      throw new Error(message, { cause: caught });
+      throw toPremiumError(caught, 'Gagal memulai proses transaksi pembayaran. Silakan coba lagi.');
+    }
+  },
+
+  /**
+   * Menyinkronkan status pesanan Midtrans langsung ke backend Go -> Midtrans Get Status API
+   * Endpoint: POST /api/v1/purchases/midtrans/:order_id/sync (Harus login)
+   */
+  async syncMidtransOrder(orderId: string): Promise<PurchaseHistoryItem> {
+    try {
+      const response = await apiClient.post<{
+        message: string;
+        data: PurchaseHistoryItem;
+      }>(`/purchases/midtrans/${encodeURIComponent(orderId)}/sync`);
+
+      if (!response.data?.data) {
+        throw new Error('Respon sinkronisasi status pembayaran tidak valid.');
+      }
+
+      return response.data.data;
+    } catch (caught) {
+      throw toPremiumError(caught, 'Gagal menyinkronkan status pembayaran. Silakan coba lagi.');
+    }
+  },
+
+  /**
+   * Membatalkan pesanan Midtrans yang masih berstatus pending
+   * Endpoint: POST /api/v1/purchases/midtrans/:order_id/cancel (Harus login)
+   */
+  async cancelMidtransOrder(orderId: string): Promise<PurchaseHistoryItem> {
+    try {
+      const response = await apiClient.post<{
+        message: string;
+        data: PurchaseHistoryItem;
+      }>(`/purchases/midtrans/${encodeURIComponent(orderId)}/cancel`);
+
+      if (!response.data?.data) {
+        throw new Error('Respon pembatalan pembayaran tidak valid.');
+      }
+
+      return response.data.data;
+    } catch (caught) {
+      throw toPremiumError(caught, 'Gagal membatalkan pembayaran. Silakan coba lagi.');
     }
   },
 };
-

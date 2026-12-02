@@ -14,7 +14,7 @@ export function KeteranganEdit({ item }: { item: KeteranganValue }) {
   const user = useAuthStore(state => state.user);
   const token = useAuthStore(state => state.token);
   const [params, setParams] = useSearchParams();
-  const allowed = Boolean(token && ['contributor', 'member', 'admin'].includes(user?.role.trim().toLowerCase() ?? ''));
+  const allowed = Boolean(token && ['contributor', 'admin'].includes(user?.role.trim().toLowerCase() ?? ''));
   const resume = params.has('contributor_action') && params.get('contributor_value') === String(item.id);
   const [dialog, setDialog] = useState<'gate' | 'edit' | 'success' | null>(() => resume ? (allowed ? 'edit' : 'gate') : null);
   const [description, setDescription] = useState(item.description || '');

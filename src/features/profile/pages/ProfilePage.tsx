@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, BadgeCheck, LogOut, Pencil } from 'lucide-react';
+import { ArrowRight, BadgeCheck, KeyRound, LogOut, Pencil } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AppDialog } from '@/components/ui/AppDialog';
 import { authService } from '@/features/auth/services/authService';
@@ -8,6 +8,7 @@ import { useAlertStore } from '@/stores/useAlertStore';
 import { useReadQuery } from '@/lib/useReadQuery';
 import { authQueryScope, syncAuthSession, useAuthQueryScope, useAuthStore, type AuthUser } from '@/stores/useAuthStore';
 import { ProfileContributor } from '../components/ProfileContributor';
+import { ChangePasswordModal } from '../components/ChangePasswordModal';
 
 const card = 'min-w-0 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900';
 const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-50 dark:bg-primary dark:text-slate-950';
@@ -26,7 +27,7 @@ export default function ProfilePage() {
 function ProfileContent({ user }: { user: AuthUser }) {
   const navigate = useNavigate();
   const scope = useAuthQueryScope();
-  const [dialog, setDialog] = useState<'edit' | 'logout' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'password' | 'logout' | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -54,10 +55,22 @@ function ProfileContent({ user }: { user: AuthUser }) {
   const role = user.role.trim().toLowerCase();
   const admin = role === 'admin';
   const contributor = role === 'contributor' || role === 'member';
-  const paid = membership.data?.is_premium === true;
-  const membershipLabel = admin ? 'Benefit Admin Aktif' : contributor ? 'Contributor Aktif'
-    : membership.isError ? 'Status belum tersedia' : paid ? 'Premium Aktif'
-      : membership.data ? 'Akun Gratis' : 'Memuat status…';
+  const isPro = membership.data?.is_pro === true;
+  const paid = isPro || membership.data?.is_premium === true;
+  const membershipLabel = admin
+    ? 'Benefit Admin Aktif'
+    : isPro
+      ? 'Pro Aktif'
+      : contributor
+        ? 'Contributor Aktif'
+        : membership.isError
+          ? 'Status belum tersedia'
+          : paid
+            ? 'Premium Aktif'
+            : membership.data
+              ? 'Akun Gratis'
+              : 'Memuat status…';
+  const pausedPremiumDays = membership.data?.paused_premium_days ?? 0;
   const activeUntil = membership.data?.active_until ? Date.parse(membership.data.active_until) : NaN;
   const initials = user.name.trim().split(/\s+/);
   const avatarText = initials.length > 1 ? initials.slice(0, 2).map(word => word[0]).join('') : user.name.trim().slice(0, 2);
@@ -132,9 +145,14 @@ function ProfileContent({ user }: { user: AuthUser }) {
             </div>
             <h2 className="min-w-0 wrap-anywhere text-lg font-extrabold text-slate-900 sm:text-xl dark:text-slate-100">{user.name}</h2>
           </div>
-          <button type="button" className={secondary} onClick={openEdit}>
-            <Pencil size={16} aria-hidden="true" /> Edit Profil
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={secondary} onClick={() => setDialog('password')}>
+              <KeyRound size={16} aria-hidden="true" /> Ubah Kata Sandi
+            </button>
+            <button type="button" className={secondary} onClick={openEdit}>
+              <Pencil size={16} aria-hidden="true" /> Edit Profil
+            </button>
+          </div>
         </div>
         <dl className="mt-5 grid gap-3 border-t border-slate-200 pt-4 text-sm sm:grid-cols-2 sm:gap-6 dark:border-slate-800">
           <div className="min-w-0">
@@ -163,11 +181,16 @@ function ProfileContent({ user }: { user: AuthUser }) {
             <div className="min-w-0 space-y-1">
               <h2 className="text-base font-extrabold">Keanggotaan</h2>
               <p className="text-sm font-semibold">{membershipLabel}</p>
-              {(admin || contributor || membership.data) && (
-                <p className="text-sm text-slate-500 dark:text-slate-400">{admin || contributor || paid ? 'Bebas Iklan Aktif' : 'Akses standar'}</p>
+              {!admin && !contributor && !paid && membership.data && (
+                <p className="text-sm text-slate-500 dark:text-slate-400">Akses standar</p>
               )}
               {membership.data?.active_product && <p className="wrap-anywhere text-sm">{membership.data.active_product}</p>}
               {Number.isFinite(activeUntil) && <p className="text-sm tabular-nums">Berlaku hingga {dateFormatter.format(activeUntil)} WITA</p>}
+              {pausedPremiumDays > 0 && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  Sisa masa Premium ({pausedPremiumDays} hari) dijeda selama paket Pro aktif.
+                </p>
+              )}
               {membership.isError && <button type="button" className="text-sm font-semibold underline" onClick={() => void membership.refetch()}>Coba lagi</button>}
             </div>
           </div>
@@ -204,6 +227,7 @@ function ProfileContent({ user }: { user: AuthUser }) {
           </form>
         </AppDialog>
       )}
+      {dialog === 'password' && <ChangePasswordModal onClose={closeDialog} />}
       {dialog === 'logout' && (
         <AppDialog title="Keluar dari Akun" description="Anda perlu masuk kembali untuk mengakses profil."
           onClose={closeDialog} footer={

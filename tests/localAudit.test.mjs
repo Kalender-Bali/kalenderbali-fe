@@ -159,6 +159,6 @@ test('dashboard memakai total dan pratinjau padewasan dari API', (t) => {
 });
 
 test('form tanggal dapat dirender dengan nilai awal setelah sinkronisasi state diperbaiki',()=>{
-  const html=renderToStaticMarkup(React.createElement(RamalanSifatForm,{initialBirthDate:'1998-01-10',initialTime:'before_06',onSubmit(){}}));
+  const html=renderToStaticMarkup(React.createElement(RamalanSifatForm,{entries:[{id:'p1',nama:'',tanggal_lahir:'1998-01-10',sebelum_jam_6:true}],onAddParticipant(){},onRemoveParticipant(){},onUpdateParticipant(){},onSubmit(){}}));
   assert.match(html,/10\/01\/1998/);
 });

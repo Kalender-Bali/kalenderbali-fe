@@ -42,19 +42,41 @@ export {
  * @param payload Parameter input (tanggal lahir, sebelum jam 6, bulan, tahun target)
  * @returns Promise berisi WarigaPersonalResponse lengkap dari backend Go
  */
-export async function searchWarigaPersonal(
+export function buildWarigaPersonalPayload(
   payload: WarigaPersonalRequest
-): Promise<WarigaPersonalResponse> {
-  // Susun payload bersih untuk dikirimkan via HTTP POST
+): WarigaPersonalRequest {
+  const cleanParticipants = payload.peserta
+    ?.filter((item) => Boolean(item.tanggal_lahir?.trim()))
+    .map((item) => ({
+      ...(item.nama?.trim() ? { nama: item.nama.trim() } : {}),
+      tanggal_lahir: item.tanggal_lahir.trim(),
+      sebelum_jam_6: Boolean(item.sebelum_jam_6),
+    }));
+
   const body: WarigaPersonalRequest = {
-    tanggal_lahir: payload.tanggal_lahir,
-    sebelum_jam_6: Boolean(payload.sebelum_jam_6),
     bulan_target: Number(payload.bulan_target),
     tahun_target: Number(payload.tahun_target),
   };
 
+  if (cleanParticipants && cleanParticipants.length > 0) {
+    body.peserta = cleanParticipants;
+    body.tanggal_lahir = cleanParticipants[0].tanggal_lahir;
+    body.sebelum_jam_6 = cleanParticipants[0].sebelum_jam_6;
+  } else if (payload.tanggal_lahir) {
+    body.tanggal_lahir = payload.tanggal_lahir;
+    body.sebelum_jam_6 = Boolean(payload.sebelum_jam_6);
+  }
+
   if (payload.tanggal_mulai) body.tanggal_mulai = payload.tanggal_mulai;
   if (payload.tanggal_selesai) body.tanggal_selesai = payload.tanggal_selesai;
+
+  return body;
+}
+
+export async function searchWarigaPersonal(
+  payload: WarigaPersonalRequest
+): Promise<WarigaPersonalResponse> {
+  const body = buildWarigaPersonalPayload(payload);
 
   const response = await apiClient.post<WarigaPersonalAPIEnvelope>(
     '/search/wariga-personal',

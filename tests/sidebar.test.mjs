@@ -38,7 +38,9 @@ for (const [tier, role] of [['Anonim', null], ['Free', 'Guest'], ['Premium', 'Gu
     const nav = html.match(/<nav\b[^>]*>([\s\S]*?)<\/nav>/)[1];
     const labels = [...nav.matchAll(/<(a|button)\b[^>]*>([\s\S]*?)<\/\1>/g)]
       .filter(([, tag, content]) => tag === 'button' || content.includes('<span'))
-      .map(([, , content]) => content.replace(/<[^>]*>/g, ''));
+      .map(([, , content]) => content.replace(/<span[^>]*data-nav-badge="true"[^>]*>[\s\S]*?<\/span>/g, '').replace(/<[^>]*>/g, ''));
+
+    assert.match(nav, /href="\/chatbot"[\s\S]*?data-nav-badge="true"[^>]*>Pro<\/span>/);
 
     if (tier === 'Admin') {
       assert.deepEqual(labels, [...commonLabels, 'Administrasi']);

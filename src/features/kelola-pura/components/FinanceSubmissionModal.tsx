@@ -125,6 +125,10 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
       showAlert('Silakan isi rincian atau alasan pengajuan usulan kas ini.');
       return;
     }
+    if (note.trim().length > 2000) {
+      showAlert('Rincian keterangan maksimal 2000 karakter.');
+      return;
+    }
 
     try {
       await submission.mutateAsync({
@@ -165,7 +169,7 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
             <div className="space-y-1">
               <div className="flex items-center gap-1.5 text-amber-700 text-xs font-bold">
                 <Sparkles className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
-                <span>Hak Istimewa Member Premium</span>
+                <span>Hak Akses Contributor</span>
               </div>
               <h2
                 id="submission-modal-title"
@@ -317,6 +321,7 @@ export const FinanceSubmissionModal: React.FC<FinanceSubmissionModalProps> = ({
               <textarea
                 id="sub-note"
                 rows={3}
+                maxLength={2000}
                 placeholder="Jelaskan alasan atau detail transaksi (misal: Koreksi punia krama banjar yang belum tercatat)..."
                 value={note}
                 onChange={(e) => setNote(e.target.value)}

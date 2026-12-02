@@ -11,7 +11,7 @@ import {
   Tag,
   FileText,
 } from 'lucide-react';
-import { usePuraSubmissionCreate } from '../hooks/useKelolaPura';
+import { useCeremonyLevelsData, usePuraSubmissionCreate } from '../hooks/useKelolaPura';
 import { getTodayWITA } from '../utils/kelolaPuraUtils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAlertStore } from '@/stores/useAlertStore';
@@ -63,12 +63,13 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
   }, [isSubmitting, reset, onClose]);
 
   // State Formulir (Tanggal diinisialisasi ke tanggal piodalan atau hari ini zona WITA)
+  const { data: ceremonyLevels = [] } = useCeremonyLevelsData();
   const [name, setName] = useState<string>('');
   const [eventDate, setEventDate] = useState<string>(() =>
     piodalanDate ? piodalanDate.slice(0, 10) : getTodayWITA()
   );
   const [eventTime, setEventTime] = useState<string>('09:00');
-  const [levelId, setLevelId] = useState<number | ''>(2);
+  const [levelId, setLevelId] = useState<number | ''>('');
   const [picName, setPicName] = useState<string>('');
   const [picPhone, setPicPhone] = useState<string>('');
   const [reason, setReason] = useState<string>('');
@@ -112,8 +113,29 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
     e.preventDefault();
     if (isSubmitting) return;
 
-    if (!name.trim()) {
+    const trimmedName = name.trim();
+    const trimmedPicName = picName.trim();
+    const trimmedPicPhone = picPhone.trim();
+    const trimmedReason = reason.trim();
+
+    if (!trimmedName) {
       showAlert('Nama tahapan upacara wajib diisi!');
+      return;
+    }
+    if (trimmedName.length > 200) {
+      showAlert('Nama tahapan upacara maksimal 200 karakter.');
+      return;
+    }
+    if (trimmedPicName.length > 200) {
+      showAlert('Nama penanggung jawab maksimal 200 karakter.');
+      return;
+    }
+    if (trimmedPicPhone.length > 32) {
+      showAlert('Nomor kontak PIC maksimal 32 karakter.');
+      return;
+    }
+    if (trimmedReason.length > 2000) {
+      showAlert('Catatan / alasan usulan maksimal 2000 karakter.');
       return;
     }
     if (!eventDate) {
@@ -127,12 +149,12 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
       await submission.mutateAsync({
         kind: 'acara',
         piodalan_id: piodalanId,
-        name: name.trim(),
+        name: trimmedName,
         event_at: eventAt,
         level_id: levelId === '' ? null : levelId,
-        pic_name: picName.trim() || undefined,
-        pic_phone: picPhone.trim() || undefined,
-        reason: reason.trim() || undefined,
+        pic_name: trimmedPicName || undefined,
+        pic_phone: trimmedPicPhone || undefined,
+        reason: trimmedReason || undefined,
       });
     } catch {
       return;
@@ -211,6 +233,7 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
             <input
               id="sub-acara-name"
               type="text"
+              maxLength={200}
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -273,10 +296,12 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
               onChange={(e) => setLevelId(e.target.value === '' ? '' : Number(e.target.value))}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#0e9f90]/20 focus:border-[#0e9f90] transition-all bg-white"
             >
-              <option value="">Belum ditentukan</option>
-              <option value="1">Nista (Sederhana)</option>
-              <option value="2">Madya (Menengah / Standar)</option>
-              <option value="3">Utama (Ageng / Besar)</option>
+              <option value="">Tanpa tingkatan</option>
+              {ceremonyLevels.map((lvl) => (
+                <option key={lvl.id} value={lvl.id}>
+                  {lvl.name}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -293,6 +318,7 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
               <input
                 id="sub-acara-pic"
                 type="text"
+                maxLength={200}
                 value={picName}
                 onChange={(e) => setPicName(e.target.value)}
                 placeholder="Contoh: Jero Mangku Wayan"
@@ -311,6 +337,7 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
               <input
                 id="sub-acara-phone"
                 type="tel"
+                maxLength={32}
                 value={picPhone}
                 onChange={(e) => setPicPhone(e.target.value)}
                 placeholder="Contoh: 08123456789"
@@ -331,6 +358,7 @@ export const AcaraSubmissionModal: React.FC<AcaraSubmissionModalProps> = ({
             <textarea
               id="sub-acara-reason"
               rows={2}
+              maxLength={2000}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Contoh: Jadwal disesuaikan dengan pasang surut air laut di pantai setempat..."

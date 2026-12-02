@@ -30,10 +30,10 @@ export const PREMIUM_BENEFITS: BenefitCardItem[] = [
   {
     id: 'pura',
     category: 'pura',
-    badge: 'Hak Istimewa',
-    title: 'Kelola & Usul Data Pura',
+    badge: 'Akses Pengajuan',
+    title: 'Peluang Menjadi Contributor',
     description:
-      'Dapatkan akses istimewa untuk mengajukan diri sebagai penanggung jawab pura, mendaftarkan jadwal piodalan pura keluarga/kawitan, serta menyusun tahapan upacara.',
+      'Berhak mengajukan diri sebagai Contributor untuk ikut mengusulkan data pura, jadwal piodalan, tahapan acara, catatan kas, warta, serta koreksi keterangan.',
   },
   {
     id: 'garis-hidup',
@@ -42,6 +42,14 @@ export const PREMIUM_BENEFITS: BenefitCardItem[] = [
     title: 'Garis Hidup (Pal Sri Sedana)',
     description:
       'Akses pemetaan siklus rezeki dan perjalanan hidup 6-tahunan multi-peserta keluarga secara lengkap dengan grafik perbandingan interaktif.',
+  },
+  {
+    id: 'chatbot',
+    category: 'chatbot',
+    badge: 'Khusus Pro',
+    title: 'Asisten AI Kalender Bali',
+    description:
+      'Tanya jawab interaktif seputar istilah Wariga, Dewasa Ayu, Hari Raya, dan Kalender Bali dengan kuota token jendela 5 jam khusus untuk Member Pro.',
   },
 ];
 

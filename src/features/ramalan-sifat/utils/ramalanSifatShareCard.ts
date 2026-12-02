@@ -20,12 +20,15 @@ export function ramalanSifatOptions(karakter: KomposisiKarakter) {
 
 export type RamalanSifatOption = ReturnType<typeof ramalanSifatOptions>[number];
 
-export function buildRamalanSifatShareCard(option: RamalanSifatOption): StructuredCardContent {
+export function buildRamalanSifatShareCard(
+  option: RamalanSifatOption,
+  participantName?: string
+): StructuredCardContent {
   return {
     kind: 'structured',
     title: 'Ramalan Sifat',
     accent: '#b45309',
-    context: 'Anda',
+    context: participantName?.trim() || 'Anda',
     result: option.element.penjelasan.trim(),
     facts: [`${option.category}: ${option.element.nama}`],
   };

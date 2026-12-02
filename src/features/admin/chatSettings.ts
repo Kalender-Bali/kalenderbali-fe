@@ -3,7 +3,7 @@ import type { ChatSettings } from '@/features/chatbot/api/chatApi';
 export type LimitKey = Exclude<keyof ChatSettings, 'maintenance'>;
 export type LimitDraft = Record<LimitKey, string>;
 export const limitLabels: Record<LimitKey, string> = {
-  premium_daily_tokens: 'Token harian premium', admin_daily_tokens: 'Token harian admin',
+  pro_window_tokens: 'Kuota token Pro (per 5 jam)',
 };
 
 // Tolak angka pecahan dan overflow sebelum pengaturan dikirim ke database.
@@ -17,5 +17,5 @@ export function parseSettings(draft: LimitDraft, maintenance: boolean): ChatSett
     }
     values[key] = number;
   }
-  return { ...values, maintenance };
+  return { maintenance, pro_window_tokens: values.pro_window_tokens };
 }

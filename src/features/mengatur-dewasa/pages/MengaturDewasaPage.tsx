@@ -7,6 +7,7 @@ import { authQueryScope, useAuthStore } from '@/stores/useAuthStore';
 import { PengingatDewasaResultDialog } from '@/features/pengingat/components/PengingatDewasaResultDialog';
 import { dewasaCandidates } from '@/features/pengingat/utils/pengingatSources';
 import { CustomCriteriaEditor } from '../components/CustomCriteriaEditor';
+import { CustomTemplatePanel } from '../components/CustomTemplatePanel';
 import { MengaturDewasaDetailModal } from '../components/MengaturDewasaDetailModal';
 import { MengaturDewasaForm } from '../components/MengaturDewasaForm';
 import { MengaturDewasaHeader } from '../components/MengaturDewasaHeader';
@@ -217,7 +218,23 @@ export default function MengaturDewasaPage() {
         onModeChange={(mode) => updateForm({ mode })}
         customHasCriteria={customCount > 0}
         validationError={validationError}
-        customEditor={<CustomCriteriaEditor draft={form.custom} fields={fields.data ?? []} options={options} isLoading={fields.isLoading} error={fields.error} onRetry={() => void fields.refetch()} onChange={(custom) => updateForm({ custom })} />}
+        customEditor={
+          <div className="space-y-4">
+            <CustomTemplatePanel
+              draft={form.custom}
+              onApplyDraft={(custom) => updateForm({ custom })}
+            />
+            <CustomCriteriaEditor
+              draft={form.custom}
+              fields={fields.data ?? []}
+              options={options}
+              isLoading={fields.isLoading}
+              error={fields.error}
+              onRetry={() => void fields.refetch()}
+              onChange={(custom) => updateForm({ custom })}
+            />
+          </div>
+        }
         activities={activities.data ?? []}
         activity={activity}
         activityId={effectiveActivityId}

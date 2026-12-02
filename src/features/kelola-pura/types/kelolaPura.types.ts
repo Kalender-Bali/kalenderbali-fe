@@ -124,6 +124,8 @@ export interface PuraFinanceCategory {
   name: string;
 }
 
+export type FinanceActivityType = 'routine' | 'piodalan' | 'other' | 'unclassified';
+
 /**
  * Satu baris entri mutasi kas pura (dari GET /api/v1/puras/:id/finance)
  */
@@ -139,6 +141,21 @@ export interface PuraFinanceEntry {
 
   /** Nama kategori transaksi */
   category_name: string;
+
+  /** ID subkategori opsional */
+  subcategory_id?: number | null;
+
+  /** Nama subkategori opsional */
+  subcategory_name?: string | null;
+
+  /** Klasifikasi aktivitas (routine, piodalan, other, unclassified) */
+  activity_type?: FinanceActivityType;
+
+  /** ID piodalan terkait (opsional, khusus Pura) */
+  piodalan_id?: number | null;
+
+  /** Status periode buku kas saat transaksi ini dicatat/dibaca */
+  period_status?: 'OPEN' | 'CLOSED';
 
   /** Tanggal transaksi (format ISO YYYY-MM-DD) */
   transaction_date: string;
@@ -194,6 +211,9 @@ export interface PuraFinanceSummary {
 export interface CreateFinanceEntryPayload {
   pura_id: number;
   category_id: number;
+  subcategory_id?: number | null;
+  activity_type?: FinanceActivityType;
+  piodalan_id?: number | null;
   transaction_date: string;
   entry_type: 'debit' | 'kredit';
   amount: number;
@@ -206,6 +226,9 @@ export interface CreateFinanceEntryPayload {
  */
 export interface UpdateFinanceEntryPayload {
   category_id?: number;
+  subcategory_id?: number | null;
+  activity_type?: FinanceActivityType;
+  piodalan_id?: number | null;
   transaction_date?: string;
   entry_type?: 'debit' | 'kredit';
   amount?: number;
@@ -254,12 +277,30 @@ export interface PuraAcaraItem {
   updated_at?: string;
 }
 
+export interface CeremonyLevelItem {
+  id: number;
+  name: string;
+  description?: string;
+}
+
+export interface PuraManagerItem {
+  user_id: number;
+  name: string;
+  email: string;
+}
+
 /**
  * Payload pengiriman data pembuatan siklus piodalan baru (Admin):
  * POST /api/v1/puras/:id/piodalans
  */
 export interface CreatePiodalanPayload {
   date: string;
+  description?: string;
+  level_id?: number | null;
+}
+
+export interface UpdatePiodalanPayload {
+  date?: string;
   description?: string;
   level_id?: number | null;
 }
@@ -271,6 +312,14 @@ export interface CreatePiodalanPayload {
 export interface CreateAcaraPayload {
   event_at: string;
   name: string;
+  level_id?: number | null;
+  pic_name?: string;
+  pic_phone?: string;
+}
+
+export interface UpdateAcaraPayload {
+  event_at?: string;
+  name?: string;
   level_id?: number | null;
   pic_name?: string;
   pic_phone?: string;

@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { AlertCircle, RefreshCw } from 'lucide-react';
+import { useThemeStore } from '@/stores/useThemeStore';
 import type { GoogleCredentialResponse } from '@/types/google';
+import {
+  buildGoogleButtonOptions,
+  clampGoogleButtonWidth,
+  GIS_LOAD_TIMEOUT_MS,
+  GIS_SCRIPT_SRC,
+  GOOGLE_BUTTON_DEFAULT_WIDTH,
+} from '../utils/googleAuthButton';
 
 /**
  * ==============================================================================
@@ -20,15 +29,16 @@ interface GoogleAuthButtonProps {
   disabled?: boolean;
 }
 
+type GisStatus = 'loading' | 'ready' | 'error';
+
 /**
  * ==============================================================================
  * KOMPONEN: GoogleAuthButton
  * ==============================================================================
- * Tombol resmi Google Sign-In yang terintegrasi dengan Google Identity Services (GIS).
- * Menerapkan pola Hybrid Overlay:
- * 1. Di lapisan visual bawah: Tombol bergaya AGENTS.md dengan ikon SVG resmi Google 4-warna.
- * 2. Di lapisan atas: Iframe resmi Google GIS dibuat transparan (opacity-0) agar klik pengguna
- *    langsung mengeksekusi jendela pop-up Google secara native tanpa terblokir popup blocker browser.
+ * Tombol resmi Google Sign-In menggunakan Google Identity Services (GIS).
+ * Dirender langsung secara penuh (opacity 100%, tanpa overlay transparan maupun
+ * overflow-hidden) agar lolos pemeriksaan visibilitas anti-clickjacking Chromium
+ * (IntersectionObserver v2 / threshold: 1).
  */
 export default function GoogleAuthButton({
   mode = 'login',
@@ -36,10 +46,15 @@ export default function GoogleAuthButton({
   onError,
   disabled = false,
 }: GoogleAuthButtonProps) {
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isGisReady, setIsGisReady] = useState(false);
+  const themeMode = useThemeStore((state) => state.mode);
 
-  // Gunakan ref agar perubahan fungsi onSuccess/onError dari parent tidak memicu re-render / re-inisialisasi tombol secara berulang saat user mengetik
+  const [buttonWidth, setButtonWidth] = useState(GOOGLE_BUTTON_DEFAULT_WIDTH);
+  const [gisStatus, setGisStatus] = useState<GisStatus>('loading');
+  const [retryCount, setRetryCount] = useState(0);
+
+  // Ref callback mencegah re-render tombol GIS ketika parent me-render ulang saat input berubah
   const onSuccessRef = useRef(onSuccess);
   const onErrorRef = useRef(onError);
 
@@ -52,19 +67,56 @@ export default function GoogleAuthButton({
     import.meta.env.VITE_GOOGLE_CLIENT_ID ||
     '428051604402-8gje2pbohauj79pgc48hhbi0je6pg3gh.apps.googleusercontent.com';
 
+  // Ukur lebar container secara responsif agar iframe Google selalu pas dan tidak terpotong
   useEffect(() => {
-    let intervalId: ReturnType<typeof setInterval>;
+    const wrapper = wrapperRef.current;
+    if (!wrapper || typeof window === 'undefined') return;
 
-    // Fungsi inisialisasi Google Identity Services ke elemen container
-    const initGoogleSignIn = () => {
-      if (typeof window === 'undefined' || !window.google?.accounts?.id) {
+    const updateWidth = (rawWidth: number) => {
+      const nextWidth = clampGoogleButtonWidth(rawWidth);
+      setButtonWidth((prev) => (Math.abs(nextWidth - prev) >= 4 ? nextWidth : prev));
+    };
+
+    const initialTimer = window.setTimeout(() => {
+      if (wrapperRef.current) {
+        updateWidth(wrapperRef.current.getBoundingClientRect().width);
+      }
+    }, 0);
+
+    if (typeof ResizeObserver === 'undefined') {
+      return () => window.clearTimeout(initialTimer);
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        updateWidth(entry.contentRect.width);
+      }
+    });
+    observer.observe(wrapper);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      observer.disconnect();
+    };
+  }, []);
+
+  // Inisialisasi Google Identity Services dan tangani polling + timeout 8 detik
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    let cancelled = false;
+    let intervalId: number | undefined;
+    let timeoutId: number | undefined;
+
+    const initGoogleSignIn = (): boolean => {
+      if (cancelled || !window.google?.accounts?.id || !containerRef.current) {
         return false;
       }
 
       try {
-        // Inisialisasi konfigurasi klien Google
         window.google.accounts.id.initialize({
           client_id: clientId,
+          ux_mode: 'popup',
           callback: (response: GoogleCredentialResponse) => {
             if (response.credential) {
               onSuccessRef.current(response.credential);
@@ -74,57 +126,75 @@ export default function GoogleAuthButton({
           },
         });
 
-        // Render tombol Google ke dalam wadah DOM
-        if (containerRef.current) {
-          containerRef.current.innerHTML = '';
-          window.google.accounts.id.renderButton(containerRef.current, {
-            type: 'standard',
-            theme: 'outline',
-            size: 'large',
-            text: mode === 'register' ? 'signup_with' : 'signin_with',
-            shape: 'rectangular',
-            width: '380',
-          });
-          setIsGisReady(true);
-        }
+        containerRef.current.innerHTML = '';
+        window.google.accounts.id.renderButton(
+          containerRef.current,
+          buildGoogleButtonOptions({
+            mode,
+            themeMode,
+            width: buttonWidth,
+          }),
+        );
+        setGisStatus('ready');
         return true;
       } catch (err) {
         console.error('Inisialisasi Google Identity Services gagal:', err);
         onErrorRef.current?.(err instanceof Error ? err : new Error('Inisialisasi Google gagal'));
-        return false;
+        setGisStatus('error');
+        return true;
       }
     };
 
-    // Coba inisialisasi langsung jika script GIS sudah selesai dimuat di index.html
-    if (!initGoogleSignIn()) {
-      // Jika script GIS masih proses unduh, lakukan polling berkala setiap 200ms
-      intervalId = setInterval(() => {
+    const initTimer = window.setTimeout(() => {
+      if (initGoogleSignIn()) return;
+
+      intervalId = window.setInterval(() => {
         if (initGoogleSignIn()) {
-          clearInterval(intervalId);
+          if (intervalId !== undefined) window.clearInterval(intervalId);
+          if (timeoutId !== undefined) window.clearTimeout(timeoutId);
         }
       }, 200);
-    }
+
+      timeoutId = window.setTimeout(() => {
+        if (cancelled) return;
+        if (intervalId !== undefined) window.clearInterval(intervalId);
+        if (!window.google?.accounts?.id) {
+          console.warn(
+            '[GoogleAuth] SDK Google Identity Services gagal dimuat atau diblokir browser.',
+          );
+          setGisStatus('error');
+        }
+      }, GIS_LOAD_TIMEOUT_MS);
+    }, 0);
 
     return () => {
-      if (intervalId) clearInterval(intervalId);
+      cancelled = true;
+      if (initTimer !== undefined) window.clearTimeout(initTimer);
+      if (intervalId !== undefined) window.clearInterval(intervalId);
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
     };
-  }, [clientId, mode]);
+  }, [clientId, mode, themeMode, buttonWidth, retryCount]);
+
+  const handleRetry = () => {
+    setGisStatus('loading');
+    if (typeof document !== 'undefined' && !window.google?.accounts?.id) {
+      document
+        .querySelectorAll(`script[src^="${GIS_SCRIPT_SRC}"]`)
+        .forEach((node) => node.remove());
+      const script = document.createElement('script');
+      script.src = GIS_SCRIPT_SRC;
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+    setRetryCount((prev) => prev + 1);
+  };
 
   const buttonLabel = mode === 'register' ? 'Daftar dengan Google' : 'Masuk dengan Google';
 
-  const handleCustomButtonClick = () => {
-    if (!isGisReady) {
-      console.warn(
-        '[GoogleAuth] Tombol Google belum siap atau diblokir browser. Pastikan Brave Shields dinonaktifkan untuk localhost atau periksa konfigurasi Client ID di .env.'
-      );
-    }
-  };
-
   return (
     <div className="w-full">
-      {/* ==================================================================== */}
-      {/* GARIS PEMBATAS HALUS (Divider: "atau masuk/daftar dengan")           */}
-      {/* ==================================================================== */}
+      {/* Garis Pembatas Halus */}
       <div className="flex items-center gap-3 my-5">
         <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
         <span className="text-[11px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider select-none">
@@ -133,49 +203,53 @@ export default function GoogleAuthButton({
         <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
       </div>
 
-      {/* ==================================================================== */}
-      {/* WADAH TOMBOL GOOGLE INTERAKTIF                                      */}
-      {/* ==================================================================== */}
-      <div className="relative w-full overflow-hidden rounded-xl">
-        {/* Lapisan Visual Standar Desain Sistem Kalender Bali */}
-        <button
-          type="button"
-          onClick={handleCustomButtonClick}
-          disabled={disabled}
-          className={`w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 active:bg-slate-100 dark:active:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs sm:text-sm transition-all cursor-pointer inline-flex items-center justify-center gap-3 [touch-action:manipulation] shadow-2xs ${
-            disabled ? 'opacity-60 cursor-not-allowed' : ''
-          }`}
-          aria-label={buttonLabel}
-        >
-          {/* Ikon Vektor Resmi Google (4 Warna) */}
-          <svg className="w-4.5 h-4.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="#4285F4"
-              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-            />
-            <path
-              fill="#EA4335"
-              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-            />
-          </svg>
-          <span>{buttonLabel}</span>
-        </button>
+      {/* Wadah Tombol Google Resmi */}
+      <div ref={wrapperRef} className="w-full">
+        {gisStatus === 'loading' && (
+          <div
+            className="w-full h-11 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 animate-pulse flex items-center justify-center"
+            role="status"
+            aria-label={`Memuat tombol ${buttonLabel}`}
+          >
+            <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">
+              Memuat tombol Google...
+            </span>
+          </div>
+        )}
 
-        {/* Lapisan Iframe GIS Transparan di Atasnya untuk Memicu Popup Resmi */}
+        {gisStatus === 'error' && (
+          <div
+            className="w-full rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 p-3 text-center space-y-2.5"
+            role="alert"
+          >
+            <div className="flex items-center justify-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-200">
+              <AlertCircle size={15} className="shrink-0" />
+              <span>
+                Tombol Google gagal dimuat. Nonaktifkan pemblokir iklan/Brave Shields atau periksa koneksi Anda.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleRetry}
+              disabled={disabled}
+              className="h-9 px-4 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer [touch-action:manipulation] disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <RefreshCw size={13} />
+              <span>Coba Muat Ulang</span>
+            </button>
+          </div>
+        )}
+
         <div
           ref={containerRef}
-          className={`absolute inset-0 w-full h-full opacity-0 cursor-pointer overflow-hidden z-10 flex items-center justify-center ${
-            disabled || !isGisReady ? 'pointer-events-none' : ''
-          }`}
-          title={buttonLabel}
+          aria-label={buttonLabel}
+          className={
+            gisStatus === 'ready'
+              ? `w-full min-h-[44px] flex items-center justify-center transition-opacity ${
+                  disabled ? 'opacity-60 pointer-events-none' : 'opacity-100'
+                }`
+              : 'hidden'
+          }
         />
       </div>
     </div>

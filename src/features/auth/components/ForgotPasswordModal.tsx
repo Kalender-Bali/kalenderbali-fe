@@ -45,6 +45,9 @@ export default function ForgotPasswordModal({
   const [showPassword, setShowPassword] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Inisialisasi email saat modal dibuka
@@ -59,10 +62,20 @@ export default function ForgotPasswordModal({
       setResetGrant('');
       setNewPassword('');
       setConfirmPassword('');
+      setResendCooldown(0);
+      setResendMessage(null);
       setErrorMessage(null);
     }
 
   }
+
+  useEffect(() => {
+    if (!isOpen || step !== 2 || resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isOpen, step, resendCooldown]);
 
   // Listener tombol Escape untuk menutup dialog
   useEffect(() => {
@@ -87,14 +100,33 @@ export default function ForgotPasswordModal({
 
     setIsLoading(true);
     setErrorMessage(null);
+    setResendMessage(null);
     try {
       await authService.forgotPassword(email.trim());
+      setResendCooldown(60);
       setStep(2);
     } catch (caught) {
     const err = toApiError(caught);
       setErrorMessage(err.message || 'Gagal mengirimkan kode reset. Silakan coba lagi.');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    if (resendCooldown > 0 || isResending || !email.trim()) return;
+    setIsResending(true);
+    setErrorMessage(null);
+    setResendMessage(null);
+    try {
+      await authService.forgotPassword(email.trim());
+      setResendCooldown(60);
+      setResendMessage('Kode reset baru telah dikirimkan jika email terdaftar.');
+    } catch (caught) {
+      const err = toApiError(caught);
+      setErrorMessage(err.message || 'Gagal mengirim ulang kode reset.');
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -287,6 +319,25 @@ export default function ForgotPasswordModal({
                   </>
                 )}
               </button>
+
+              {resendMessage && (
+                <p className="text-xs font-medium text-teal-700 text-center">{resendMessage}</p>
+              )}
+
+              <div className="text-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => void handleResendCode()}
+                  disabled={resendCooldown > 0 || isResending || isLoading}
+                  className="text-xs font-bold text-[#0d9488] hover:underline disabled:text-slate-400 disabled:no-underline cursor-pointer tabular-nums"
+                >
+                  {isResending
+                    ? 'Mengirim ulang kode...'
+                    : resendCooldown > 0
+                      ? `Kirim Ulang Kode (${resendCooldown}d)`
+                      : 'Kirim Ulang Kode'}
+                </button>
+              </div>
             </form>
           )}
 

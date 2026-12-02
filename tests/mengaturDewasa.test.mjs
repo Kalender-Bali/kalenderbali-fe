@@ -347,3 +347,64 @@ test('pembatalan request tetap dikenali sebagai pembatalan Axios', async (t) => 
   apiClient.defaults.adapter = async (config) => { throw new axios.CanceledError('Dibatalkan', config); };
   await assert.rejects(apiClient.get('/test-cancel'), (error) => axios.isCancel(error));
 });
+
+test('customTemplateStorage mendukung CRUD, duplikasi, sanitasi data korup, dan batas 50 template', async () => {
+  const tplMod = await server.ssrLoadModule('/src/features/mengatur-dewasa/utils/customTemplateStorage.ts');
+  const map = new Map();
+  const storage = {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => map.set(key, value),
+  };
+
+  // JSON korup & item rusak diabaikan dengan aman
+  storage.setItem(tplMod.CUSTOM_TEMPLATES_STORAGE_KEY, '{corrupt');
+  assert.deepEqual(tplMod.loadSavedTemplates(storage), []);
+
+  storage.setItem(
+    tplMod.CUSTOM_TEMPLATES_STORAGE_KEY,
+    JSON.stringify([
+      { id: 'bad-1', name: '', draft },
+      { id: 'bad-2', name: 'Draft Rusak', draft: { recommended: 'bukan-array', avoid: [] } },
+      { id: 'good-1', name: '  Valid  ', description: 'Catatan', draft, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
+    ]),
+  );
+  const sanitized = tplMod.loadSavedTemplates(storage);
+  assert.equal(sanitized.length, 1);
+  assert.equal(sanitized[0].id, 'good-1');
+  assert.equal(sanitized[0].name, 'Valid');
+
+  // Create & Update
+  const created = tplMod.saveTemplate({ name: 'Usaha Baru', description: 'Untuk dagang', draft }, storage);
+  assert.equal(created.templates.length, 2);
+  assert.equal(created.template.name, 'Usaha Baru');
+
+  const updated = tplMod.saveTemplate(
+    { id: created.template.id, name: 'Usaha Baru Revisi', description: 'Revisi', draft },
+    storage,
+  );
+  assert.equal(updated.templates.length, 2);
+  assert.equal(updated.template.name, 'Usaha Baru Revisi');
+
+  // Duplicate
+  const duplicated = tplMod.duplicateTemplate(created.template.id, storage);
+  assert.equal(duplicated.templates.length, 3);
+  assert.equal(duplicated.template.name, 'Usaha Baru Revisi (Salinan)');
+  assert.notEqual(duplicated.template.id, created.template.id);
+
+  // Delete
+  const afterDelete = tplMod.deleteTemplate('good-1', storage);
+  assert.equal(afterDelete.length, 2);
+  assert.equal(afterDelete.some((item) => item.id === 'good-1'), false);
+
+  // Limit 50 template
+  const emptyMap = new Map();
+  const cappedStorage = {
+    getItem: (key) => emptyMap.get(key) ?? null,
+    setItem: (key, value) => emptyMap.set(key, value),
+  };
+  for (let i = 1; i <= 50; i += 1) {
+    tplMod.saveTemplate({ name: `Template ${i}`, draft }, cappedStorage);
+  }
+  assert.equal(tplMod.loadSavedTemplates(cappedStorage).length, 50);
+  assert.throws(() => tplMod.saveTemplate({ name: 'Template 51', draft }, cappedStorage), /Maksimal 50/);
+});
