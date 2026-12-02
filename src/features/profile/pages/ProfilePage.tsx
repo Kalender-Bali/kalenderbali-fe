@@ -181,8 +181,8 @@ function ProfileContent({ user }: { user: AuthUser }) {
             <div className="min-w-0 space-y-1">
               <h2 className="text-base font-extrabold">Keanggotaan</h2>
               <p className="text-sm font-semibold">{membershipLabel}</p>
-              {(admin || contributor || membership.data) && (
-                <p className="text-sm text-slate-500 dark:text-slate-400">{admin || contributor || paid ? 'Bebas Iklan Aktif' : 'Akses standar'}</p>
+              {!admin && !contributor && !paid && membership.data && (
+                <p className="text-sm text-slate-500 dark:text-slate-400">Akses standar</p>
               )}
               {membership.data?.active_product && <p className="wrap-anywhere text-sm">{membership.data.active_product}</p>}
               {Number.isFinite(activeUntil) && <p className="text-sm tabular-nums">Berlaku hingga {dateFormatter.format(activeUntil)} WITA</p>}
