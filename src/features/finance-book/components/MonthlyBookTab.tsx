@@ -135,7 +135,7 @@ export function MonthlyBookTab({
   return (
     <div className="space-y-5">
       {/* Banner konfirmasi saldo awal */}
-      {ledger && !ledger.confirmed && (
+      {canManage && ledger && !ledger.confirmed && (
         <div className="flex flex-col gap-3 rounded-2xl border border-amber-200/90 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
           <div className="flex items-start gap-2.5">
             <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -146,15 +146,13 @@ export function MonthlyBookTab({
               </p>
             </div>
           </div>
-          {canManage && (
-            <button
-              type="button"
-              onClick={onOpenLedgerSetup}
-              className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl bg-amber-600 px-4 text-xs font-bold text-white hover:bg-amber-700 cursor-pointer"
-            >
-              Atur Saldo Awal
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onOpenLedgerSetup}
+            className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl bg-amber-600 px-4 text-xs font-bold text-white hover:bg-amber-700 cursor-pointer"
+          >
+            Atur Saldo Awal
+          </button>
         </div>
       )}
 
