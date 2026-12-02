@@ -10,6 +10,7 @@ import { ChatError } from '../api/stream';
 import { relatedLinks } from '../api/relatedLinks';
 import type { RelatedLink } from '../api/relatedLinks';
 import { ChatMessageContent } from '../components/ChatMessageContent';
+import { CHAT_MAX_MESSAGE_LENGTH, getChatCounterState } from '../utils/chatCounter';
 
 const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0e9f90] px-5 text-sm font-bold text-white transition-colors hover:bg-[#0c8a7d] disabled:cursor-not-allowed disabled:opacity-50';
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50';
@@ -130,6 +131,7 @@ function ChatSession({
 	const sending = useRef(false);
   const loadVersion = useRef(0);
   const isExpired = !isAdmin && !hasActivePro({ isPro, proSource, premiumExpiresAt }, clock);
+  const counter = getChatCounterState(draft);
   const lastMessage = messages.at(-1);
   const requiresChoice = lastMessage?.role === 'assistant' && lastMessage.clarification_yes_no === true && lastMessage.id !== dismissedChoiceId;
   const visibleMessages = pendingChoice ? [...messages, pendingChoice] : messages;
@@ -240,8 +242,11 @@ function ChatSession({
   async function submit(value: string) {
     const message = value.trim();
     if (!message || sending.current || disabled) return;
-    if (Array.from(message).length > 500) {
-      setError('Pesan maksimal 500 karakter.');
+    if (
+      Array.from(value).length > CHAT_MAX_MESSAGE_LENGTH ||
+      Array.from(message).length > CHAT_MAX_MESSAGE_LENGTH
+    ) {
+      setError(`Pesan maksimal ${CHAT_MAX_MESSAGE_LENGTH} karakter.`);
       return;
     }
     if (!isCurrentScope() || (!isAdmin && !hasActivePro({ isPro, proSource, premiumExpiresAt }))) return;
@@ -519,7 +524,6 @@ function ChatSession({
                   event.currentTarget.form?.requestSubmit();
                 }}
                 enterKeyHint="send"
-                maxLength={500}
                 rows={1}
                 disabled={disabled}
                 placeholder={isMaintenance ? 'Chatbot sedang dalam pemeliharaan…' : 'Tulis pertanyaan Anda…'}
@@ -537,13 +541,21 @@ function ChatSession({
               >
                 <Square size={16} aria-hidden="true" /> Hentikan
               </button>
-            ) : <button type="submit" className={primary} disabled={disabled || !draft.trim() || Array.from(draft.trim()).length > 500} aria-label="Kirim pesan"><Send size={16} /><span className="hidden sm:inline">Kirim</span></button>}
+            ) : <button type="submit" className={primary} disabled={disabled || !draft.trim() || counter.isOverLimit} aria-label="Kirim pesan"><Send size={16} /><span className="hidden sm:inline">Kirim</span></button>}
           </form>
           <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-400">
             <p>Jawaban menggunakan informasi yang tersedia di Kalender Bali.</p>
-            {!requiresChoice && (
-              <span className={`tabular-nums shrink-0 ${Array.from(draft).length > 500 ? 'font-bold text-rose-600' : ''}`}>
-                {Array.from(draft).length}/500
+            {!requiresChoice && counter.visible && (
+              <span
+                aria-live="polite"
+                aria-label={counter.ariaLabel}
+                className={`tabular-nums shrink-0 font-bold ${
+                  counter.tone === 'error'
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                {counter.remaining}
               </span>
             )}
           </div>
