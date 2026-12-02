@@ -446,7 +446,7 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
                   <div className="w-4 h-4 rounded-full bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
                     <Check size={11} strokeWidth={3} />
                   </div>
-                  <span>Hak mengajukan diri & mendaftarkan piodalan pura</span>
+                  <span>Hak mengajukan diri menjadi Contributor &amp; hingga 10 pengingat per fitur</span>
                 </div>
 
                 <div className="flex items-start gap-2.5">

@@ -32,16 +32,16 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
   title = 'Fitur Khusus Member Premium',
   description = (
     <>
-      Pengajuan usulan data pura adalah hak istimewa bagi{' '}
+      Fitur ini tersedia bagi{' '}
       <strong className="text-amber-800 font-bold">Member Premium</strong> untuk
-      menjaga keabsahan data komunitas.
+      menikmati pengalaman Kalender Bali tanpa batas.
     </>
   ),
   benefits = [
-    'Mengusulkan jadwal piodalan pura keluarga/kawitan',
-    'Mengusulkan tahapan acara (melasti, puncak, nyineb)',
-    'Mendapatkan notifikasi piodalan pura secara presisi',
-    'Akses penuh perhitungan wariga terperinci',
+    'Akses penuh perhitungan Wariga Personal tanpa batasan',
+    'Hingga 10 pengingat per fitur & pengingat berulang',
+    'Ekspor kartu gambar tanpa batas harian',
+    'Hak mengajukan diri menjadi Contributor',
   ],
 }) => {
   const navigate = useNavigate();

@@ -30,10 +30,10 @@ export const PREMIUM_BENEFITS: BenefitCardItem[] = [
   {
     id: 'pura',
     category: 'pura',
-    badge: 'Hak Istimewa',
-    title: 'Kelola & Usul Data Pura',
+    badge: 'Akses Pengajuan',
+    title: 'Peluang Menjadi Contributor',
     description:
-      'Dapatkan akses istimewa untuk mengajukan diri sebagai penanggung jawab pura, mendaftarkan jadwal piodalan pura keluarga/kawitan, serta menyusun tahapan upacara.',
+      'Berhak mengajukan diri sebagai Contributor untuk ikut mengusulkan data pura, jadwal piodalan, tahapan acara, catatan kas, warta, serta koreksi keterangan.',
   },
   {
     id: 'garis-hidup',

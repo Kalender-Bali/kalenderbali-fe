@@ -24,7 +24,7 @@ export function FinanceSubmissionsDrawer({
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-amber-600" aria-hidden="true" />
           <h2 className="text-sm font-bold text-amber-950">
-            Usulan Catatan Kas dari Member Komunitas ({submissions.length})
+            Usulan Catatan Kas dari Contributor ({submissions.length})
           </h2>
         </div>
         <button

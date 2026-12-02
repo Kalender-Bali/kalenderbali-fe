@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Crown, Eye, Send } from 'lucide-react';
+import { Eye, Send } from 'lucide-react';
 import { FinanceBookWorkspace } from '@/features/finance-book/components/FinanceBookWorkspace';
 import { currentWitaYear } from '@/features/finance-book/utils/financeBookFormat';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -18,15 +18,12 @@ import {
 } from '../utils/kelolaPuraUtils';
 import { FinanceSubmissionModal } from './FinanceSubmissionModal';
 import { FinanceSubmissionsDrawer } from './FinanceSubmissionsDrawer';
-import { PremiumUpgradeModal } from './PremiumUpgradeModal';
 
 interface PuraKeuanganViewProps {
   puraId: number;
   pura: PuraBackendItem | null;
   managementProfile: PuraBackendItem | null;
 }
-
-type ProposalDialog = 'submission' | 'upgrade' | null;
 
 export const PuraKeuanganView: React.FC<PuraKeuanganViewProps> = ({
   puraId,
@@ -35,7 +32,7 @@ export const PuraKeuanganView: React.FC<PuraKeuanganViewProps> = ({
 }) => {
   const { user } = useAuthStore();
   const [year, setYear] = useState<number>(() => currentWitaYear());
-  const [dialog, setDialog] = useState<ProposalDialog>(null);
+  const [showSubmissionModal, setShowSubmissionModal] = useState(false);
   const [showSubmissionsDrawer, setShowSubmissionsDrawer] = useState(false);
 
   const isAdmin = useMemo(() => {
@@ -84,7 +81,7 @@ export const PuraKeuanganView: React.FC<PuraKeuanganViewProps> = ({
           }`}
         >
           <Eye className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-          <span>Usulan Member</span>
+          <span>Usulan Contributor</span>
           {pendingCount > 0 && (
             <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
               {pendingCount}
@@ -93,17 +90,14 @@ export const PuraKeuanganView: React.FC<PuraKeuanganViewProps> = ({
         </button>
       )}
 
-      {!canManage && (
+      {!canManage && canSubmitProposal && (
         <button
           type="button"
-          onClick={() => setDialog(canSubmitProposal ? 'submission' : 'upgrade')}
+          onClick={() => setShowSubmissionModal(true)}
           className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs sm:text-sm font-semibold text-slate-800 shadow-2xs transition-all hover:bg-slate-50 active:scale-95 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
         >
           <Send className="h-4 w-4 text-[#0e9f90]" aria-hidden="true" />
           <span>Ajukan Usulan / Koreksi Kas</span>
-          {canSubmitProposal && (
-            <Crown className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden="true" />
-          )}
         </button>
       )}
     </>
@@ -151,29 +145,11 @@ export const PuraKeuanganView: React.FC<PuraKeuanganViewProps> = ({
       />
 
       <FinanceSubmissionModal
-        isOpen={dialog === 'submission'}
-        onClose={() => setDialog(null)}
+        isOpen={showSubmissionModal}
+        onClose={() => setShowSubmissionModal(false)}
         puraId={puraId}
         puraName={pura?.name || 'Pura'}
         categories={categories}
-      />
-
-      <PremiumUpgradeModal
-        isOpen={dialog === 'upgrade'}
-        onClose={() => setDialog(null)}
-        title="Fitur Khusus Member Premium"
-        description={
-          <>
-            Pengajuan koreksi dan usulan catatan kas pura adalah hak istimewa bagi{' '}
-            <strong className="font-bold text-amber-800 dark:text-amber-300">Member Premium</strong>{' '}
-            untuk menjaga keabsahan data transparansi komunitas.
-          </>
-        }
-        benefits={[
-          'Mengajukan usulan mutasi kas pura',
-          'Mendapatkan notifikasi piodalan pura keluarga',
-          'Akses penuh perhitungan wariga terperinci',
-        ]}
       />
     </div>
   );

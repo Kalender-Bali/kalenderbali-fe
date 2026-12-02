@@ -17,7 +17,6 @@ import {
   Trash2,
   Send,
   Eye,
-  Crown,
 } from 'lucide-react';
 import type {
   PuraBackendItem,
@@ -49,7 +48,6 @@ import { PiodalanSubmissionModal } from './PiodalanSubmissionModal';
 import { AcaraSubmissionModal } from './AcaraSubmissionModal';
 import { PiodalanSubmissionsDrawer } from './PiodalanSubmissionsDrawer';
 import { PiodalanDeleteConfirmModal } from './PiodalanDeleteConfirmModal';
-import { PremiumUpgradeModal } from './PremiumUpgradeModal';
 
 /**
  * ==============================================================================
@@ -62,7 +60,7 @@ interface PuraPiodalanViewProps {
   managementProfile?: PuraBackendItem | null;
 }
 
-type PiodalanDialog = 'piodalan-entry' | 'acara-entry' | 'piodalan-submission' | 'acara-submission' | 'upgrade';
+type PiodalanDialog = 'piodalan-entry' | 'acara-entry' | 'piodalan-submission' | 'acara-submission';
 
 /**
  * ==============================================================================
@@ -164,7 +162,7 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
       showAlert('Pilih siklus piodalan terlebih dahulu untuk mengusulkan susunan acara.');
       return;
     }
-    setDialog(canSubmitProposal ? 'acara-submission' : 'upgrade');
+    setDialog('acara-submission');
   };
 
   /**
@@ -357,18 +355,15 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
                   </button>
                 )}
 
-                {/* Tombol Ajukan Usulan Odalan (Non-Pengelola) */}
-                {!canManage && (
+                {/* Tombol Ajukan Usulan Odalan (Contributor & Non-Pengelola) */}
+                {!canManage && canSubmitProposal && (
                   <button
                     type="button"
-                    onClick={() => setDialog(canSubmitProposal ? 'piodalan-submission' : 'upgrade')}
+                    onClick={() => setDialog('piodalan-submission')}
                     className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all shadow-2xs cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5 text-[#0e9f90]" aria-hidden="true" />
                     <span>Usulkan Odalan</span>
-                    {canSubmitProposal && (
-                      <Crown className="w-3 h-3 text-amber-500 shrink-0" aria-hidden="true" />
-                    )}
                   </button>
                 )}
               </div>
@@ -516,8 +511,8 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
                   </button>
                 )}
 
-                {/* Tombol Usulkan Acara (Non-Pengelola saat piodalan aktif) */}
-                {!canManage && activePiodalan && (
+                {/* Tombol Usulkan Acara (Contributor & Non-Pengelola saat piodalan aktif) */}
+                {!canManage && canSubmitProposal && activePiodalan && (
                   <button
                     type="button"
                     onClick={handleOpenAcaraSubmission}
@@ -525,9 +520,6 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
                   >
                     <Send className="w-4 h-4 text-[#0e9f90]" aria-hidden="true" />
                     <span>Usulkan Acara</span>
-                    {canSubmitProposal && (
-                      <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
-                    )}
                   </button>
                 )}
               </div>
@@ -737,26 +729,6 @@ export const PuraPiodalanView: React.FC<PuraPiodalanViewProps> = ({
         isLoading={isDeletingAcara}
         onClose={() => setAcaraToDelete(null)}
         onConfirm={handleConfirmDeleteAcara}
-      />
-
-      {/* Modal Upgrade Member Premium jika Guest / Free mencoba mengusulkan */}
-      <PremiumUpgradeModal
-        isOpen={dialog === 'upgrade'}
-        onClose={() => closeDialog('upgrade')}
-        title="Fitur Khusus Member Premium"
-        description={
-          <>
-            Pengajuan usulan jadwal piodalan dan tahapan acara pura adalah hak istimewa bagi{' '}
-            <strong className="text-amber-800 font-bold">Member Premium</strong> untuk menjaga
-            keabsahan data piodalan komunitas.
-          </>
-        }
-        benefits={[
-          'Mengusulkan jadwal piodalan pura keluarga/kawitan',
-          'Mengusulkan tahapan acara (melasti, puncak, nyineb)',
-          'Mendapatkan notifikasi piodalan pura secara presisi',
-          'Akses penuh perhitungan wariga terperinci',
-        ]}
       />
     </div>
   );

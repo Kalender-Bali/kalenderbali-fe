@@ -1,4 +1,3 @@
-import { hasActivePremium } from '@/lib/subscription';
 import type { AuthUser } from '@/stores/useAuthStore';
 import type { PuraBackendItem } from '../types/kelolaPura.types';
 
@@ -144,9 +143,9 @@ export function formatRupiah(amount: number): string {
   }).format(amount);
 }
 
-export function canSubmitPuraProposal(user?: Pick<AuthUser, 'role' | 'isPremium' | 'premiumExpiresAt'> | null): boolean {
+export function canSubmitPuraProposal(user?: Pick<AuthUser, 'role'> | null): boolean {
   const role = user?.role.trim().toLowerCase();
-  return role === 'contributor' || role === 'admin' || hasActivePremium(user);
+  return role === 'contributor' || role === 'admin';
 }
 
 function parsePuraDate(dateStr: string): Date {
