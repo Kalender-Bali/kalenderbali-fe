@@ -15,7 +15,7 @@ import { QueryErrorState } from '@/components/ui/QueryErrorState';
  * Halaman orkestrator yang menyatukan alur produk langganan 100% REAL dari Go:
  *  1. Header & Breadcrumb dengan status tier pengguna + info sisa Premium paused (PremiumHero)
  *  2. Banner Pembayaran Menunggu dengan tombol Lanjutkan Bayar, Cek Status, & Batalkan
- *  3. Empat kartu pilihan paket Premium (1 Bulan / 1 Tahun) & Pro (1 Bulan / 1 Tahun)
+ *  3. Dua kartu pilihan paket bersebelahan: Premium (kiri) & Pro (kanan) dengan slider 1 Bulan / 1 Tahun
  *  4. Empat pilar keunggulan hak istimewa member (PremiumBenefitsGrid)
  *  5. Dialog modal pop-up riwayat transaksi (PremiumHistoryModal)
  * ==============================================================================
