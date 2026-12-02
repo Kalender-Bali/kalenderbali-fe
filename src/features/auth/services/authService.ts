@@ -217,7 +217,7 @@ export const authService = {
   },
 
   /**
-   * Mengubah kata sandi akun yang sedang login (Backend Go mencabut semua sesi lama)
+   * Mengubah kata sandi akun yang sedang login (Backend Go mempertahankan sesi perangkat saat ini dan mencabut sesi di perangkat lain)
    * Endpoint: PUT /api/v1/users/password
    */
   async changePassword(payload: ChangePasswordRequest): Promise<ChangePasswordResponse> {

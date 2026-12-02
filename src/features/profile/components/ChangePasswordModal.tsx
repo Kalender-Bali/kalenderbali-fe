@@ -1,12 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, KeyRound } from 'lucide-react';
 import { AppDialog } from '@/components/ui/AppDialog';
 import { authService } from '@/features/auth/services/authService';
 import { isValidNewPassword, passwordRequirements } from '@/features/auth/passwordPolicy';
 import { toApiError } from '@/lib/apiError';
 import { useAlertStore } from '@/stores/useAlertStore';
-import { authQueryScope, syncAuthSession, useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
+import { authQueryScope, syncAuthSession, useAuthQueryScope } from '@/stores/useAuthStore';
 
 interface ChangePasswordModalProps {
   onClose: () => void;
@@ -20,7 +19,6 @@ const inputCls =
   'h-11 w-full rounded-xl border border-slate-200 bg-white pl-3.5 pr-11 text-sm font-semibold text-[#0f172a] placeholder:text-slate-400 focus:border-[#0d9488] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
 
 export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
-  const navigate = useNavigate();
   const scope = useAuthQueryScope();
 
   const [oldPassword, setOldPassword] = useState('');
@@ -68,13 +66,9 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
 
       useAlertStore
         .getState()
-        .showAlert('Kata sandi berhasil diubah. Silakan masuk kembali dengan kata sandi baru.');
+        .showAlert('Kata sandi berhasil diubah. Sesi di perangkat lain telah diakhiri.');
 
-      // Server mencabut sesi lama; bersihkan sesi lokal dan cookie web secara aman.
-      await authService.logout().catch(() => undefined);
-      useAuthStore.getState().logout();
-
-      navigate('/login', { replace: true, state: { passwordChanged: true } });
+      onClose();
     } catch (caught) {
       if (authQueryScope(syncAuthSession()) !== scope) return;
       const apiErr = toApiError(caught);
@@ -92,7 +86,7 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
     <AppDialog
       eyebrow="Keamanan Akun"
       title="Ubah Kata Sandi"
-      description="Setelah kata sandi berhasil diubah, seluruh sesi aktif akan diakhiri dan Anda perlu masuk kembali."
+      description="Kata sandi Anda akan diperbarui. Anda tetap masuk di perangkat ini, sementara sesi aktif di perangkat lain akan diakhiri."
       focusField
       onClose={() => { if (!busy) onClose(); }}
       footer={

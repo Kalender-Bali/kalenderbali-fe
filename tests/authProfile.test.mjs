@@ -218,7 +218,7 @@ test('update profile sends both editable fields', async () => {
   assert.deepEqual(JSON.parse(sent.data), { name: 'Ayu', phone: '' });
 });
 
-test('changePassword sends PUT /users/password with old_password & new_password and logout clears session safely even on 401', async () => {
+test('changePassword sends PUT /users/password with old_password & new_password and preserves active session without calling logout', async () => {
   useAuthStore.getState().login(
     { id: '42', name: 'Profil Resmi', email: credentials.email, role: 'Guest' },
     tokens.access_token,
@@ -228,10 +228,7 @@ test('changePassword sends PUT /users/password with old_password & new_password 
   apiClient.defaults.adapter = async config => {
     calls.push(config);
     if (config.url === '/users/password') {
-      return response(config, { message: 'Kata sandi berhasil diubah' });
-    }
-    if (config.url === '/logout') {
-      throw failure(config, 401, 'UNAUTHORIZED');
+      return response(config, { message: 'Password changed successfully' });
     }
     return response(config, {});
   };
@@ -240,15 +237,14 @@ test('changePassword sends PUT /users/password with old_password & new_password 
     old_password: 'old-password-12345',
     new_password: 'new-super-secret-password-2026',
   });
-  assert.equal(result.message, 'Kata sandi berhasil diubah');
+  assert.equal(result.message, 'Password changed successfully');
+  assert.equal(calls.length, 1);
   assert.equal(calls[0].method, 'put');
   assert.equal(calls[0].url, '/users/password');
   assert.deepEqual(JSON.parse(calls[0].data), {
     old_password: 'old-password-12345',
     new_password: 'new-super-secret-password-2026',
   });
-
-  // Pembersihan sesi lokal pasca-sukses tetap tuntas meski /logout menerima 401 karena sesi sudah dicabut backend
-  await authService.logout();
-  assertLoggedOut();
+  assert.equal(useAuthStore.getState().isAuthenticated, true);
+  assert.equal(useAuthStore.getState().token, tokens.access_token);
 });
