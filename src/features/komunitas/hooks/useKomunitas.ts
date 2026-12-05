@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
+import { isQueryPendingRemoval, removeQueriesAfterDelete } from '@/lib/removeQueriesAfterDelete';
 import { useReadQuery, readQueryFeedback } from '@/lib/useReadQuery';
 import { shouldRetryRead, READ_RETRY_DELAY } from '@/lib/readRetry';
 import { authQueryScope, syncAuthSession, useAuthQueryScope } from '@/stores/useAuthStore';
@@ -54,7 +55,7 @@ export function useKomunitasRegions(tab: KomunitasTab, enabled = true) {
 export function useKomunitasDetail(id?: number) {
   const scope = useAuthQueryScope();
   return useReadQuery({ queryKey: ['komunitas', 'detail', id, scope], meta: { authScoped: true },
-    queryFn: ({ signal }) => api.fetchCommunity(id!, signal), enabled: !!id, staleTime: 0, refetchOnWindowFocus: true });
+    queryFn: ({ signal }) => api.fetchCommunity(id!, signal), enabled: query => !!id && !isQueryPendingRemoval(query), staleTime: 0, refetchOnWindowFocus: true });
 }
 export function useKomunitasGeo(level: 'countries' | 'provinces' | 'cities', parent?: number) {
   return useReadQuery({ queryKey: ['geo', level, parent], queryFn: ({ signal }) => api.fetchGeoOptions(level, parent, signal),
@@ -91,16 +92,17 @@ export async function inCommunitySession<T>(operation: () => Promise<T>, invalid
 }
 export function useKomunitasMutations(id?: number) {
   const client = useQueryClient();
+  const financeKeys = id ? [
+    ['pura', 'finance', 'entries', String(id)],
+    ['pura', 'finance', 'summary', String(id)],
+    ['finance-book', String(id)],
+  ] : [];
   const invalidate = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: ['komunitas'] }),
       client.invalidateQueries({ queryKey: ['pura', 'detail'] }),
       client.invalidateQueries({ queryKey: ['piodalan', 'puras'] }),
-      ...(id ? [
-        client.invalidateQueries({ queryKey: ['pura', 'finance', 'entries', String(id)] }),
-        client.invalidateQueries({ queryKey: ['pura', 'finance', 'summary', String(id)] }),
-        client.invalidateQueries({ queryKey: ['finance-book', String(id)] }),
-      ] : []),
+      ...financeKeys.map(queryKey => client.invalidateQueries({ queryKey })),
     ]);
   };
   // Mutation tidak diulang otomatis; 403 juga menyegarkan mapping yang mungkin sudah dicabut.
@@ -109,7 +111,19 @@ export function useKomunitasMutations(id?: number) {
   const save = useMutation({ ...config, mutationFn: (payload: KomunitasPayload) => run(() => api.saveCommunity(payload, id)) });
   const moderate = useMutation({ ...config, mutationFn: (status: 'Published' | 'Rejected') => run(() => api.moderateCommunity(id!, status)) });
   const review = useMutation({ ...config, mutationFn: (payload: { status: 'Published' | 'Rejected' | 'Review'; note?: string }) => run(() => api.reviewCommunity(id!, payload.status, payload.note)) });
-  const remove = useMutation({ ...config, mutationFn: () => run(() => api.deleteCommunity(id!)) });
+  const remove = useMutation({
+    ...config,
+    mutationFn: () => inCommunitySession(() => api.deleteCommunity(id!), async () => {
+      removeQueriesAfterDelete(client, { queryKey: ['komunitas', 'detail', id] });
+      removeQueriesAfterDelete(client, { queryKey: ['pura', 'detail', String(id)] });
+      financeKeys.forEach(queryKey => removeQueriesAfterDelete(client, { queryKey }));
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['komunitas', 'list'] }),
+        client.invalidateQueries({ queryKey: ['komunitas', 'regions'] }),
+        client.invalidateQueries({ queryKey: ['piodalan', 'puras'] }),
+      ]);
+    }),
+  });
   const addManager = useMutation({ ...config, mutationFn: (userId: number) => run(() => api.addCommunityManager(id!, userId)) });
   const removeManager = useMutation({ ...config, mutationFn: (userId: number) => run(() => api.removeCommunityManager(id!, userId)) });
   const createFinance = useMutation({ ...config, mutationFn: (payload: KomunitasFinancePayload) => run(() => api.createFinanceEntry(id!, { ...payload, pura_id: id! })) });

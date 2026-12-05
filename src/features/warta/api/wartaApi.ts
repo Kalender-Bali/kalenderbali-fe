@@ -25,6 +25,16 @@ import type {
   WartaFilterParams,
 } from '../types/warta.types';
 
+export function parseWartaArticle(value: unknown): ArticleBackendItem {
+  const article = apiObject<Omit<ArticleBackendItem, 'id'> & { id: unknown; id_string?: string }>(value);
+  const rawId = article.id_string ?? article.id;
+  const id = typeof rawId === 'number' && Number.isSafeInteger(rawId) ? String(rawId) : rawId;
+  if (typeof id !== 'string' || !/^[1-9]\d{0,19}$/.test(id)) {
+    throw new Error('ID warta dari server tidak valid. Silakan coba lagi.');
+  }
+  return { ...article, id };
+}
+
 // ==============================================================================
 // 1. HELPER UTILITAS: NORMALISASI GAMBAR, TANGGAL & DURASI BACA
 // ==============================================================================
@@ -147,12 +157,12 @@ export async function fetchArticles(params?: WartaFilterParams): Promise<Article
     queryParams.search = params.search.trim();
   }
 
-  const response = await apiClient.get<ArticleListResponse>('/articles', {
+  const response = await apiClient.get<ArticleListResponse<unknown>>('/articles', {
     params: queryParams,
   });
 
   return {
-    data: apiArray<ArticleBackendItem>(response.data?.data),
+    data: apiArray<unknown>(response.data?.data).map(parseWartaArticle),
     total: typeof response.data?.total === 'number' ? response.data.total : 0,
   };
 }
@@ -172,12 +182,12 @@ export async function fetchMyArticles(params?: WartaFilterParams): Promise<Artic
     per_page: params?.per_page && params.per_page > 0 ? params.per_page : 12,
   };
 
-  const response = await apiClient.get<ArticleListResponse>('/articles/my', {
+  const response = await apiClient.get<ArticleListResponse<unknown>>('/articles/my', {
     params: queryParams,
   });
 
   return {
-    data: apiArray<ArticleBackendItem>(response.data?.data),
+    data: apiArray<unknown>(response.data?.data).map(parseWartaArticle),
     total: typeof response.data?.total === 'number' ? response.data.total : 0,
   };
 }
@@ -191,7 +201,7 @@ export async function fetchMyArticles(params?: WartaFilterParams): Promise<Artic
  */
 export async function fetchArticleDetail(id: number | string, signal?: AbortSignal): Promise<ArticleBackendItem> {
   const response = await apiClient.get<ArticleDetailResponse>(`/articles/${id}`, { signal });
-  return apiObject<ArticleBackendItem>(response.data?.data);
+  return parseWartaArticle(response.data?.data);
 }
 
 /**
@@ -224,7 +234,7 @@ export async function createArticle(payload: CreateArticlePayload): Promise<Arti
         'Content-Type': 'multipart/form-data',
       },
     });
-    return apiObject<ArticleBackendItem>(response.data?.data);
+    return parseWartaArticle(response.data?.data);
   }
 
   // Jika tanpa berkas fisik (hanya URL atau teks), kirim via JSON
@@ -244,7 +254,7 @@ export async function createArticle(payload: CreateArticlePayload): Promise<Arti
   }
 
   const response = await apiClient.post<ArticleDetailResponse>('/articles', jsonBody);
-  return apiObject<ArticleBackendItem>(response.data?.data);
+  return parseWartaArticle(response.data?.data);
 }
 
 /**
@@ -281,7 +291,7 @@ export async function updateArticle(
         'Content-Type': 'multipart/form-data',
       },
     });
-    return apiObject<ArticleBackendItem>(response.data?.data);
+    return parseWartaArticle(response.data?.data);
   }
 
   // Jika tanpa berkas gambar baru, kirim JSON standar
@@ -298,7 +308,7 @@ export async function updateArticle(
   }
 
   const response = await apiClient.put<ArticleDetailResponse>(`/articles/${id}`, jsonBody);
-  return apiObject<ArticleBackendItem>(response.data?.data);
+  return parseWartaArticle(response.data?.data);
 }
 
 /**

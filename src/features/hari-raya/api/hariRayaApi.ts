@@ -13,7 +13,7 @@ import type {
  * server backend Go (Echo REST API) untuk seluruh fungsionalitas Hari Raya Bali.
  *
  * Mengonsumsi endpoint resmi:
- *  1. GET /api/v1/hari-raya/master -> Mengambil katalog 106 master hari raya & deskripsinya.
+ *  1. GET /api/v1/hari-raya/master -> Mengambil katalog master hari raya & deskripsinya.
  *  2. GET /api/v1/search/hari-raya -> Mencari tanggal jatuh hari raya tertentu (wuku, sasih, dsb).
  *  3. GET /api/v1/hari-raya        -> Mengambil rentang hari raya per tahun/tanggal.
  * ============================================================================
@@ -25,11 +25,11 @@ import type {
  * Fungsi ini digunakan untuk mengisi daftar pilihan dropdown pada form pencarian
  * dan sebagai kamus referensi cepat untuk menampilkan deskripsi filosofis hari raya.
  *
- * Karena data master hari raya (106 entitas) bersifat statis, fungsi ini dirancang
+ * Karena data master hari raya jarang berubah, fungsi ini dirancang
  * untuk dikonsumsi dengan TanStack Query berkonfigurasi `staleTime: Infinity`
  * (hanya di-request 1 kali saat aplikasi pertama kali membutuhkan data ini).
  *
- * @returns Promise berisi array seluruh 106 HariRayaMasterItem
+ * @returns Promise berisi seluruh master HariRayaMasterItem
  */
 export async function fetchMasterHariRaya(): Promise<HariRayaMasterItem[]> {
   // Melakukan request HTTP GET ke endpoint backend Go: /api/v1/hari-raya/master
@@ -46,7 +46,7 @@ export async function fetchMasterHariRaya(): Promise<HariRayaMasterItem[]> {
     );
   }
 
-  // Mengembalikan array data master hari raya murni (106 item)
+  // Pertahankan semua entri master beserta ID referensinya.
   return response.data.data;
 }
 

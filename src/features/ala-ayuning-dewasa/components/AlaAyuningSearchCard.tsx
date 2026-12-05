@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Search, ChevronDown } from 'lucide-react';
 import { AestheticDatePicker } from '@/components/ui/AestheticDatePicker';
-import { getTodayWITA } from '@/features/kalender/utils/calendarUtils';
+import { getTodayWITA, isValidISODate } from '@/features/kalender/utils/calendarUtils';
 import type { PadewasanItem, AlaAyuningSearchMode } from '../types/alaAyuning.types';
 
 /**
@@ -74,6 +74,8 @@ const BULAN_OPTIONS = [
   { value: 12, label: 'Desember' },
 ];
 
+const INVALID_DATE = 'Masukkan tanggal yang valid (DD/MM/YYYY).';
+
 export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
   activeMode,
   onModeChange,
@@ -108,18 +110,20 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
   // State lokal untuk form pencarian
   const currentYear = Number(currentTodayWITA.slice(0, 4));
   const effectiveDefaultDate = selectedDate || currentTodayWITA;
-  const [localDate, setLocalDate] = useState(effectiveDefaultDate);
+  const [dateDraft, setDateDraft] = useState<{ iso: string; display: string } | null>(null);
+  const [dateError, setDateError] = useState<string | null>(null);
   const [localName, setLocalName] = useState(selectedName);
   const [localMonth, setLocalMonth] = useState<number | undefined>(selectedMonth);
   const [localYear, setLocalYear] = useState<number | string>(selectedYear || currentYear);
 
   // Sinkronisasi state lokal saat props dari URL atau pergantian hari terjadi
-  const [previousInputs1, setPreviousInputs1] = useState<readonly unknown[] | null>(null);
-  const currentInputs1 = [selectedDate, currentTodayWITA];
-  if (previousInputs1 === null || currentInputs1.some((value, index) => !Object.is(value, previousInputs1[index]))) {
-    setPreviousInputs1(currentInputs1);
-    setLocalDate(selectedDate || currentTodayWITA);
+  const [previousDefaultDate, setPreviousDefaultDate] = useState(effectiveDefaultDate);
+  if (previousDefaultDate !== effectiveDefaultDate) {
+    setPreviousDefaultDate(effectiveDefaultDate);
+    setDateDraft(null);
+    setDateError(null);
   }
+  const localDate = dateDraft?.iso ?? effectiveDefaultDate;
 
   const [previousInputs2, setPreviousInputs2] = useState<readonly unknown[] | null>(null);
   const currentInputs2 = [selectedName, selectedMonth, selectedYear, masterList];
@@ -170,8 +174,11 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
   // Handler submit mode tanggal
   const handleDateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const dateToSubmit = localDate && localDate.trim() !== '' ? localDate.trim() : currentTodayWITA;
-    onDateChange(dateToSubmit);
+    if (!isValidISODate(localDate)) {
+      setDateError(INVALID_DATE);
+      return;
+    }
+    onDateChange(localDate);
   };
 
   // Handler submit mode nama padewasan
@@ -234,7 +241,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
 
       {/* MODE TANGGAL: Pemilih tanggal dengan AestheticDatePicker               */}
       {activeMode === 'date' && (
-        <form onSubmit={handleDateSubmit} className="pt-6">
+        <form onSubmit={handleDateSubmit} noValidate className="pt-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4 items-end">
             {/* Field Tanggal Pemeriksaan — pakai AestheticDatePicker seragam dengan Otonan */}
             <div className="lg:col-span-7 space-y-1.5">
@@ -249,7 +256,12 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
               <AestheticDatePicker
                 id="ala-date-picker"
                 value={localDate}
-                onChange={(iso) => setLocalDate(iso)}
+                displayValue={dateDraft?.display}
+                onChange={(iso, display) => {
+                  setDateDraft({ iso, display });
+                  setDateError(null);
+                }}
+                error={dateError ?? (dateDraft === null && !isValidISODate(localDate) ? INVALID_DATE : null)}
                 placeholder="dd/mm/yyyy"
                 allowFuture={true}
                 required
@@ -260,7 +272,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
             <div className="lg:col-span-5">
               <button
                 type="submit"
-                disabled={isLoading || (!localDate && !currentTodayWITA)}
+                disabled={isLoading}
                 className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#0e9f90] hover:bg-[#0c8a7d] active:bg-[#0a756a] text-white font-bold text-sm shadow-xs transition-all active:scale-98 cursor-pointer disabled:opacity-50 [touch-action:manipulation]"
               >
                 {isLoading ? (

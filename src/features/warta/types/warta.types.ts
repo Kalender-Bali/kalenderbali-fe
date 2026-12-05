@@ -7,7 +7,7 @@
  * Backend Go (kalenderbali-be) pada endpoint /api/v1/articles.
  *
  * Menerapkan prinsip fe_strategy.md & AGENTS.md:
- * 1. Keamanan Presisi ID: Mendukung ID number/string untuk interoperabilitas aman.
+ * 1. Keamanan Presisi ID: ID artikel disimpan sebagai string di web.
  * 2. Konsistensi Penamaan: Properti snake_case sesuai payload resmi Backend Go.
  * 3. Type-Safety: Menghindari penggunaan tipe `any` pada seluruh alur data.
  * ==============================================================================
@@ -15,14 +15,14 @@
 
 /**
  * Representasi entitas artikel/warta tunggal dari database Backend Go.
- * Sesuai dengan struct `articleResponse` di backend-go (dto.go baris 467).
+ * ID dinormalisasi dari respons API sebelum data dipakai oleh komponen.
  */
 export interface ArticleBackendItem {
   publication_status?: 'Review' | 'Rejected' | 'Published';
   review_note?: string;
 
   /** ID unik artikel (kunci primer di PostgreSQL) */
-  id: number | string;
+  id: string;
 
   /** ID pengguna pembuat artikel (relasi ke tabel users) */
   user_id: number | string;
@@ -63,9 +63,9 @@ export interface ArticleBackendItem {
  * Struktur respon dari endpoint daftar artikel:
  * GET /api/v1/articles dan GET /api/v1/articles/my
  */
-export interface ArticleListResponse {
+export interface ArticleListResponse<T = ArticleBackendItem> {
   /** Kumpulan data artikel sesuai halaman aktif */
-  data: ArticleBackendItem[];
+  data: T[];
 
   /** Total keseluruhan data artikel di database (digunakan untuk pagination) */
   total: number;
@@ -77,7 +77,7 @@ export interface ArticleListResponse {
  */
 export interface ArticleDetailResponse {
   /** Objek artikel tunggal */
-  data: ArticleBackendItem;
+  data: unknown;
 
   /** Pesan status dari server (opsional) */
   message?: string;

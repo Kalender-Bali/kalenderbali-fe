@@ -121,6 +121,41 @@ test('HTTP 200 tanpa payload wajib tidak diubah menjadi data kosong atau saldo n
     }
   }
 });
+
+test('Warta memakai ID string sebelum membuka, memperbarui, menghapus, atau memoderasi artikel', async () => {
+  const { fetchWartaSubmissions, updateWartaSubmission } = await load('warta/api/wartaSubmissionApi.ts');
+  const id = '9007199254740993';
+  const article = { id: Number(id), id_string: id, title: 'Warta uji' };
+  const paths = [];
+  apiClient.defaults.adapter = async config => {
+    paths.push(config.url);
+    const list = ['/articles', '/articles/my', '/articles/unpublished'].includes(config.url) && config.method === 'get';
+    const data = list ? { data: [article], total: 1 } : { data: article };
+    return { config, data, status: 200, statusText: 'OK', headers: {} };
+  };
+
+  for (const list of [warta.fetchArticles, warta.fetchMyArticles, () => fetchWartaSubmissions(1)]) {
+    assert.equal((await list()).data[0].id, id);
+  }
+  const detail = await warta.fetchArticleDetail(id);
+  assert.equal(detail.id, id);
+  const content = { title: 'Warta uji', content: 'Isi artikel untuk pengujian.' };
+  assert.equal((await warta.createArticle(content)).id, id);
+  assert.equal((await warta.updateArticle(detail.id, content)).id, id);
+  await warta.deleteArticle(detail.id);
+  await updateWartaSubmission(detail.id, 'Published');
+  assert.deepEqual(paths.slice(-3), [`/articles/${id}`, `/articles/${id}`, `/submissions/warta/${id}/status`]);
+});
+
+test('Warta menerima ID lama yang aman dan menolak ID numerik yang sudah kehilangan presisi', async () => {
+  for (const [value, expected] of [[42, '42'], ['9007199254740993', '9007199254740993']]) {
+    success({ data: { id: value } });
+    assert.equal((await warta.fetchArticleDetail(expected)).id, expected);
+  }
+  success({ data: { id: 9007199254740992 } });
+  await assert.rejects(warta.fetchArticleDetail('9007199254740993'), /ID warta/);
+});
+
 test('alias keterangan hanya dicoba untuk kategori 404; gangguan 503 tidak memicu fallback', async () => {
   for (const call of [piodalan.fetchWarigaElementExplanation, otonan.fetchKeteranganValueByName]) {
     const urls = [];

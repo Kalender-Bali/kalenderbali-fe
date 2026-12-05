@@ -85,6 +85,21 @@ test('buku kas menampilkan sumber terpilih dan hak CRUD hanya bagi pengelola', (
     assert.equal(html.includes('Tambah Transaksi Kas'), editable); assert.equal(html.includes('Edit transaksi'), editable); client.clear();
   }
 });
+test('filter buku kas komunitas menyembunyikan Piodalan dan mengabaikan tautan filter lama', () => {
+  const client = setup('7', 'Member');
+  const scope = authQueryScope(useAuthStore.getState());
+  client.setQueryData(['finance', 'categories'], [...categories, { id: 4, name: 'Piodalan' }]);
+  client.setQueryData(['pura', 'finance', 'entries', '20', '2026', undefined, '', scope], [
+    { id: 100, pura_id: 20, category_id: 1, category_name: 'Iuran', entry_type: 'debit', amount: 2000, transaction_date: '2026-11-18', note: 'Iuran anggota' },
+  ]);
+  try {
+    const html = render(client, '/komunitas?id=20&view=kas&year=2026&category=4');
+    assert.doesNotMatch(html, /<option[^>]*>Piodalan<\/option>/);
+    assert.match(html, /<option value="" selected="">Semua Kategori<\/option>/);
+    assert.match(html, /<option value="1">Iuran<\/option>/);
+    assert.match(html, /Iuran anggota/);
+  } finally { client.clear(); }
+});
 test('form transaksi menerima tanggal, kategori, dan nominal tanpa field odalan atau tutup buku', () => {
   const html = renderToStaticMarkup(React.createElement(FinanceBookEntryModal, { puraId: 20, profileName: 'Komunitas B', scope: 'community', categories, subcategories: [], periods: [], busy: false, onClose() {}, async onSave() {} }));
   assert.match(html, /Nominal Rupiah/); assert.match(html, /Tanggal Transaksi \(WITA\)/); assert.match(html, /Iuran/);

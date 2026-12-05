@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { isQueryPendingRemoval, removeQueriesAfterDelete } from '@/lib/removeQueriesAfterDelete';
 import { useReadQuery } from '@/lib/useReadQuery';
 import { useAuthQueryScope } from '@/stores/useAuthStore';
-import { fetchRubrikDetail, fetchRubrikList } from '../api/rubrikDewasaApi';
+import { deleteRubrik, fetchRubrikDetail, fetchRubrikList } from '../api/rubrikDewasaApi';
 
 const rubrikKey = ['rubrik-dewasa'];
 
@@ -19,7 +20,7 @@ export function useRubrikDetail(id: string) {
   return useReadQuery({
     queryKey: [...rubrikKey, 'detail', id],
     queryFn: ({ signal }) => fetchRubrikDetail(id, signal),
-    enabled: /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)),
+    enabled: query => /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) && !isQueryPendingRemoval(query),
   });
 }
 
@@ -29,5 +30,19 @@ export function useRubrikMutation<Input, Result>(mutationFn: (input: Input) => P
     mutationFn, retry: false, networkMode: 'always',
     // Mutasi dapat mengubah detail, posisi pada daftar, dan jumlah komentar.
     onSuccess: () => client.invalidateQueries({ queryKey: rubrikKey }),
+  });
+}
+
+export function useDeleteRubrikMutation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: deleteRubrik, retry: false, networkMode: 'always',
+    onSuccess: async (_result, id) => {
+      removeQueriesAfterDelete(client, { queryKey: [...rubrikKey, 'detail', String(id)], exact: true });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: [...rubrikKey, 'list'] }),
+        client.invalidateQueries({ queryKey: [...rubrikKey, 'my'] }),
+      ]);
+    },
   });
 }

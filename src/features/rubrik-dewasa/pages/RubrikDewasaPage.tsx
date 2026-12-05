@@ -3,10 +3,10 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { DataSkeleton } from '@/components/ui/DataSkeleton';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
-import { deleteRubrik, MY_RUBRIK_PAGE_SIZE, RUBRIK_PAGE_SIZE } from '../api/rubrikDewasaApi';
+import { MY_RUBRIK_PAGE_SIZE, RUBRIK_PAGE_SIZE } from '../api/rubrikDewasaApi';
 import { RubrikDeleteDialog } from '../components/RubrikDeleteDialog';
 import { rubrikInput, rubrikLabel, rubrikPanel, rubrikPrimary, rubrikSecondary } from '../components/rubrikStyles';
-import { useRubrikList, useRubrikMutation } from '../hooks/useRubrikDewasa';
+import { useDeleteRubrikMutation, useRubrikList } from '../hooks/useRubrikDewasa';
 import type { RubrikDewasa, RubrikNavigationState } from '../types/rubrikDewasa.types';
 import { ProfileContributor } from '@/features/profile/components/ProfileContributor';
 import { canAuthorRubrik } from '../utils/rubrikAccess';
@@ -29,7 +29,7 @@ function RubrikCatalog({ mine, canAuthor }: { mine: boolean; canAuthor: boolean 
   const rawPage = Number(params.get('page'));
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 && rawPage <= Math.floor(Number.MAX_SAFE_INTEGER / pageSize) ? rawPage : 1;
   const query = useRubrikList(search, page, mine);
-  const deletion = useRubrikMutation(deleteRubrik);
+  const deletion = useDeleteRubrikMutation();
   const [showContributor, setShowContributor] = useState(() => new URLSearchParams(location.search).has('contributor_action') && !canAuthor);
   // Lanjutkan aksi sekali setelah login dengan izin akun terbaru.
   useEffect(() => {

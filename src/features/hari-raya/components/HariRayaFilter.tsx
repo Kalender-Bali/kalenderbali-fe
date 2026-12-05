@@ -35,12 +35,12 @@ export const HariRayaFilter: React.FC<HariRayaFilterProps> = ({
   onFilterChange,
   onSubmit,
 }) => {
-  // Urutkan pilihan dropdown nama hari raya sesuai alfabet (A - Z)
-  const sortedMasterList = useMemo(() => {
-    return [...masterList].sort((a, b) =>
-      a.nama.localeCompare(b.nama, 'id', { sensitivity: 'base' })
-    );
-  }, [masterList]);
+  // Pencarian memakai nama, sementara katalog dapat memuat beberapa ID untuk nama yang sama.
+  const sortedHolidayNames = useMemo(
+    () => [...new Set(masterList.map((item) => item.nama))]
+      .sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' })),
+    [masterList],
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,9 +114,9 @@ export const HariRayaFilter: React.FC<HariRayaFilterProps> = ({
                 className="w-full h-11 px-4 pr-9 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] appearance-none focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all cursor-pointer"
               >
                 <option value="">-- Pilih Hari Raya --</option>
-                {sortedMasterList.map((item) => (
-                  <option key={item.id} value={item.nama}>
-                    {item.nama}
+                {sortedHolidayNames.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
                   </option>
                 ))}
               </select>

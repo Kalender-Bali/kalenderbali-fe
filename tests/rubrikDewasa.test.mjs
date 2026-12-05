@@ -3,7 +3,7 @@ import { after, test } from 'node:test';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { createServer } from 'vite';
 
 const server = await createServer({
@@ -16,6 +16,7 @@ after(() => server.close());
 
 const { apiClient } = await server.ssrLoadModule('/src/lib/axios.ts');
 const { fetchRubrikList, saveRubrik, deleteRubrik, changeRubrikComment } = await server.ssrLoadModule('/src/features/rubrik-dewasa/api/rubrikDewasaApi.ts');
+const { useDeleteRubrikMutation, useRubrikDetail } = await server.ssrLoadModule('/src/features/rubrik-dewasa/hooks/useRubrikDewasa.ts');
 const { default: RubrikDewasaPage } = await server.ssrLoadModule('/src/features/rubrik-dewasa/pages/RubrikDewasaPage.tsx');
 const { useAuthStore, authQueryScope } = await server.ssrLoadModule('/src/stores/useAuthStore.ts');
 const { buildRubrikSearch, filterRubrikDates } = await server.ssrLoadModule('/src/features/rubrik-dewasa/utils/rubrikDates.ts');
@@ -137,6 +138,51 @@ test('pengelolaan rubrik dan komentar memakai endpoint serta payload Go', async 
     ['post', '/rubrik-dewasa/21/comments', { isi: 'Pertanyaan' }], ['put', '/rubrik-dewasa/21/comments/3', { isi: 'Pertanyaan baru' }],
     ['delete', '/rubrik-dewasa/21/comments/3', undefined], ['delete', '/rubrik-dewasa/21', undefined],
   ]);
+});
+
+test('hapus rubrik memperbarui daftar tanpa meminta ulang detail yang masih terbuka', async (t) => {
+  const originalAdapter = apiClient.defaults.adapter;
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  const detailKey = ['rubrik-dewasa', 'detail', '21'];
+  const publicKey = ['rubrik-dewasa', 'list', '', 1];
+  const mineKey = ['rubrik-dewasa', 'my', 'member', '', 1];
+  const requests = [];
+  apiClient.defaults.adapter = async config => {
+    requests.push([config.method, config.url]);
+    if (config.method === 'get') throw new Error('Rubrik sudah dihapus');
+    return { config, data: {}, status: 204, statusText: 'No Content', headers: {} };
+  };
+  client.setQueryData(detailKey, { id: 21 });
+  client.setQueryData(publicKey, { data: [{ id: 21 }], total: 1 });
+  client.setQueryData(mineKey, { data: [{ id: 21 }], total: 1 });
+  let deletion;
+  function Probe() { useRubrikDetail('21'); deletion = useDeleteRubrikMutation(); return null; }
+  renderToString(React.createElement(QueryClientProvider, { client }, React.createElement(Probe)));
+  const detail = new QueryObserver(client, {
+    ...client.getQueryCache().find({ queryKey: detailKey }).options,
+    staleTime: 0, refetchOnMount: false, refetchOnWindowFocus: true,
+  });
+  const unsubscribe = detail.subscribe(() => {});
+  const refreshStarted = Promise.withResolvers();
+  const refreshed = Promise.withResolvers();
+  const list = new QueryObserver(client, {
+    queryKey: publicKey, queryFn: () => { refreshStarted.resolve(); return refreshed.promise; },
+  });
+  const unsubscribeList = list.subscribe(() => {});
+  t.after(() => { unsubscribe(); unsubscribeList(); client.clear(); apiClient.defaults.adapter = originalAdapter; });
+
+  const operation = deletion.mutateAsync(21);
+  await refreshStarted.promise;
+  client.getQueryCache().onFocus();
+  refreshed.resolve({ data: [], total: 0 });
+  await operation;
+
+  assert.deepEqual(requests, [['delete', '/rubrik-dewasa/21']]);
+  assert.equal(client.getQueryData(publicKey).total, 0);
+  assert.equal(client.getQueryState(mineKey).isInvalidated, true);
+  assert.equal(client.getQueryData(detailKey)?.id, 21);
+  unsubscribe();
+  assert.equal(client.getQueryData(detailKey), undefined);
 });
 
 test('semua bulan memakai satu rentang Go dan awal/akhir bulan mengikuti tahun kabisat', () => {

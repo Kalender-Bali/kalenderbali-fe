@@ -28,7 +28,7 @@ import {
  * Menerapkan Prinsip Efisiensi fe_strategy.md:
  *  1. Zero-Duplication Cache: Memanfaatkan cache ['kalender', year] yang sudah
  *     berisi seluruh 365 hari lengkap dengan wewaran, sasih, dan hari raya.
- *  2. In-Memory O(1) Master Lookup: Menyimpan katalog 106 hari raya dalam Map
+ *  2. In-Memory O(1) Master Lookup: Menyimpan katalog hari raya dalam Map
  *     sehingga pencarian deskripsi saat membuka modal berlangsung dalam 0ms.
  *  3. Silent Prefetching: Menarik data tahun berikutnya di latar belakang
  *     saat user berada di bulan November atau Desember.
@@ -36,13 +36,13 @@ import {
  */
 
 /**
- * BLOK 1: Hook Master Katalog Hari Raya (106 Entitas)
+ * BLOK 1: Hook Master Katalog Hari Raya
  * ----------------------------------------------------------------------------
  * Menarik seluruh data master hari raya dari `GET /api/v1/hari-raya/master`.
  * Data ini bersifat statis dan permanen, sehingga dicache dengan `staleTime: Infinity`.
  *
  * Mengembalikan:
- *  - masterList: Array 106 HariRayaMasterItem
+ *  - masterList: Array HariRayaMasterItem
  *  - masterMap : Map<string, HariRayaMasterItem> untuk pencarian O(1) instan
  *                berdasarkan ID maupun nama lowercase.
  */
@@ -104,7 +104,7 @@ export function useHariRayaData(year: number, activeMonth: number = 9) {
   const queryClient = useQueryClient();
   const todayDate = useMemo(() => getTodayWITA(), []);
 
-  // 1. Ambil data master 106 hari raya untuk melengkapi deskripsi
+  // 1. Ambil data master hari raya untuk melengkapi deskripsi
   const { masterList, masterMap, isLoading: isLoadingMaster } = useMasterHariRaya();
 
   // 2. Tarik data kalender 1 tahun utuh (1-Year Chunking)

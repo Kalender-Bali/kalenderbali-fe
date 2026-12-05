@@ -8,12 +8,11 @@ import { MengaturDewasaDetailModal } from '@/features/mengatur-dewasa/components
 import { useMengaturDewasaSearch } from '@/features/mengatur-dewasa/hooks/useMengaturDewasaQueries';
 import type { DewasaDateResult } from '@/features/mengatur-dewasa/types/mengaturDewasa.types';
 import { useAuthQueryScope, useAuthStore } from '@/stores/useAuthStore';
-import { deleteRubrik } from '../api/rubrikDewasaApi';
 import { RubrikComments } from '../components/RubrikComments';
 import { RubrikDateResults } from '../components/RubrikDateResults';
 import { RubrikDeleteDialog } from '../components/RubrikDeleteDialog';
 import { rubrikInput, rubrikLabel, rubrikPanel, rubrikPrimary, rubrikSecondary } from '../components/rubrikStyles';
-import { useRubrikDetail, useRubrikMutation } from '../hooks/useRubrikDewasa';
+import { useDeleteRubrikMutation, useRubrikDetail } from '../hooks/useRubrikDewasa';
 import type { RubrikDewasa, RubrikNavigationState } from '../types/rubrikDewasa.types';
 import { canAuthorRubrik, canManageOwnedContent } from '../utils/rubrikAccess';
 import { buildRubrikSearch } from '../utils/rubrikDates';
@@ -38,7 +37,7 @@ function RubrikDetail({ rubrik }: { rubrik: RubrikDewasa }) {
   const state = (location.state as RubrikNavigationState | null) ?? {};
   const user = useAuthStore((session) => session.isAuthenticated ? session.user : null);
   const canManage = canAuthorRubrik(user?.role) && canManageOwnedContent(user, rubrik.user_id);
-  const deletion = useRubrikMutation(deleteRubrik);
+  const deletion = useDeleteRubrikMutation();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const params = new URLSearchParams(location.search);
   params.delete('month');

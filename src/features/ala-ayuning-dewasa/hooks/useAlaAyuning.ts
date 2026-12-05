@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useReadQuery } from '@/lib/useReadQuery';
-import { getTodayWITA, parseISODate } from '@/features/kalender/utils/calendarUtils';
+import { getTodayWITA, isValidISODate, parseISODate } from '@/features/kalender/utils/calendarUtils';
 import {
   fetchPadewasanHarian,
   searchPadewasanByName,
@@ -77,10 +77,8 @@ export function useAlaAyuning() {
   // Parameter untuk Mode Tanggal: query URL eksplisit
   const queryDateParam = searchParams.get('date') || '';
 
-  // Validasi format tanggal ISO (YYYY-MM-DD)
-  const isDateValid = useMemo(() => {
-    return Boolean(queryDateParam && /^\d{4}-\d{2}-\d{2}$/.test(queryDateParam));
-  }, [queryDateParam]);
+  const isDateValid = isValidISODate(queryDateParam);
+  const shouldFetchByDate = activeMode === 'date' && isDateValid;
 
   // Tanggal aktif evaluasi data backend: jika URL kosong, default evaluasi hari ini WITA
   const activeDate = isDateValid ? queryDateParam : todayWITA;
@@ -98,7 +96,7 @@ export function useAlaAyuning() {
   // State lokal untuk pop-up modal detail uraian sastra padewasan yang dipilih
   const [selection, setSelection] = useState<{ item: PadewasanItem; date: string } | null>(null);
   // Detail hanya berlaku selama tanggal dan mode asal masih aktif.
-  const selectedPadewasan = activeMode === 'date' && selection?.date === activeDate ? selection.item : null;
+  const selectedPadewasan = shouldFetchByDate && selection?.date === activeDate ? selection.item : null;
   if (selection && !selectedPadewasan) setSelection(null);
 
   // -------------------------------------------------------------------------
@@ -121,7 +119,7 @@ export function useAlaAyuning() {
   const practicalSummaryQuery = useReadQuery<DewasaAyuTodayResponse, Error>({
     queryKey: ['ala-ayuning', 'summary', activeDate],
     queryFn: () => fetchDewasaAyuSummary(activeDate),
-    enabled: activeMode === 'date' && hasSearched,
+    enabled: shouldFetchByDate,
     staleTime: 1000 * 60 * 60,
     gcTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,
@@ -139,7 +137,7 @@ export function useAlaAyuning() {
     queryFn: async () => {
       return await fetchPadewasanHarian(activeDate);
     },
-    enabled: activeMode === 'date' && isDateValid,
+    enabled: shouldFetchByDate,
     staleTime: 1000 * 60 * 60, // 1 jam cache
     gcTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,
@@ -157,7 +155,7 @@ export function useAlaAyuning() {
     queryFn: async () => {
       return await fetchDayPawukon(activeDate);
     },
-    enabled: activeMode === 'date' && isDateValid,
+    enabled: shouldFetchByDate,
     staleTime: 1000 * 60 * 60,
     gcTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,

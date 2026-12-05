@@ -190,6 +190,21 @@ test('halaman menyimpulkan seluruh hasil memakai aturan tanggal yang sama dan me
   }
 });
 
+test('tautan Ala Ayuning menandai tanggal mustahil dan menonaktifkan kueri harian', () => {
+  const client = new QueryClient();
+  try {
+    const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client },
+      React.createElement(MemoryRouter, { initialEntries: ['/ala-ayuning-dewasa?date=2026-02-31'] }, React.createElement(AlaAyuningDewasaPage))));
+    const dateQueries = client.getQueryCache().getAll().filter(({ queryKey }) =>
+      ['summary', 'harian', 'pawukon'].includes(queryKey[1]));
+    assert.deepEqual(dateQueries.map(({ options }) => options.enabled), [false, false, false]);
+    assert.match(html, /id="ala-date-picker"[^>]*aria-invalid="true"[^>]*value="31\/02\/2026"/);
+    assert.match(html, /id="ala-date-picker-error" role="alert"/);
+  } finally {
+    client.clear();
+  }
+});
+
 test('pantangan tidak masuk anjuran, termasuk kecocokan setelah tiga unsur pertama', () => {
   const summary = buildPracticalSummary([
     { id: '3' }, { id: '7' }, { id: '8' }, { id: '39' },

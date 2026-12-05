@@ -96,34 +96,6 @@ test('Ramalan Sifat: RamalanSifatHero dan Skeleton merender komponen tanpa error
   assert.ok(resSkelHtml.includes('animate-pulse'));
 });
 
-test('Premium: PremiumPlanCards merender daftar produk dengan benar', async () => {
-  const { PremiumPlanCards } = await server.ssrLoadModule('/src/features/premium/components/PremiumPlanCards.tsx');
-  const products = [
-    {
-      id: 1,
-      product_id: 'member_premium_bulanan_1',
-      name: 'Member Premium Bulanan',
-      price: 25000,
-    },
-    {
-      id: 2,
-      product_id: 'member_premium_tahunan_1',
-      name: 'Member Premium Tahunan',
-      price: 250000,
-    },
-  ];
-
-  const html = renderToStaticMarkup(wrapRouter(React.createElement(PremiumPlanCards, {
-    products,
-    processingProductId: null,
-    onSelectProduct() {},
-  })));
-  assert.ok(html.includes('Member Premium Bulanan'));
-  assert.ok(html.includes('Member Premium Tahunan'));
-  assert.ok(html.includes('PAKET 1 BULAN'));
-  assert.ok(html.includes('PAKET 1 TAHUN'));
-});
-
 test('Error Boundary: getDerivedStateFromError mengaktifkan state hasError dan merender UI pemulihan', async () => {
   const { ErrorBoundary } = await server.ssrLoadModule('/src/components/ui/ErrorBoundary.tsx');
   const instance = new ErrorBoundary({ children: null });

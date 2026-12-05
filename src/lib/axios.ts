@@ -22,11 +22,13 @@ type SessionRequest = InternalAxiosRequestConfig & {
   authRetried?: boolean;
 };
 
-const publicAuthPaths = new Set([
+const pathsWithoutSession = new Set([
   '/login', '/register', '/refresh', '/logout', '/verify-email', '/resend-verification',
   '/forgot-password', '/verify-reset-code', '/reset-password', '/auth/google',
   '/auth/google/register', '/auth/google/link',
   '/session/refresh', '/session/logout',
+  // Jadwal Piodalan publik dipakai bersama oleh Dashboard dan Kalender.
+  '/puras/observances',
 ]);
 
 export function webSessionRequest(binding: string) {
@@ -57,7 +59,7 @@ apiClient.interceptors.request.use(
         config.params = { ...config.params, rules_version: CALENDAR_RULES_VERSION };
       }
     }
-    if (publicAuthPaths.has(config.url ?? '')) return config;
+    if (pathsWithoutSession.has(config.url ?? '')) return config;
     if (config.authSession || !config.headers.has('Authorization')) {
       const startingScope = config.authSession?.scope ?? authQueryScope(useAuthStore.getState());
       const current = syncAuthSession();

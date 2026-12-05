@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { createServer } from 'vite';
 
@@ -14,7 +14,7 @@ const api = await server.ssrLoadModule('/src/features/komunitas/api/komunitasApi
 const utils = await server.ssrLoadModule('/src/features/komunitas/utils/komunitasUtils.ts');
 const hooks = await server.ssrLoadModule('/src/features/komunitas/hooks/useKomunitas.ts');
 const { apiClient } = await server.ssrLoadModule('/src/lib/axios.ts');
-const { useAuthStore } = await server.ssrLoadModule('/src/stores/useAuthStore.ts');
+const { authQueryScope, useAuthStore } = await server.ssrLoadModule('/src/stores/useAuthStore.ts');
 const kelola = await server.ssrLoadModule('/src/features/kelola-pura/api/kelolaPuraApi.ts');
 const { savePuraProfile } = await server.ssrLoadModule('/src/features/kelola-pura/api/puraProfileApi.ts');
 const piodalan = await server.ssrLoadModule('/src/features/piodalan/api/piodalanApi.ts');
@@ -167,6 +167,56 @@ test('mutation transaksi mengunci ID path dan body serta invalidasi hanya buku t
   await probeMutations(queryClient).createFinance.mutateAsync({ ...entry, pura_id: 10 });
   assert.equal(queryClient.getQueryState(own).isInvalidated, true); assert.equal(queryClient.getQueryState(other).isInvalidated, false);
   queryClient.clear();
+});
+test('hapus komunitas memperbarui direktori tanpa meminta ulang profil yang masih terbuka', async (t) => {
+  login('7', 'Admin');
+  const queryClient = client();
+  const scope = authQueryScope(useAuthStore.getInitialState());
+  const detailKey = ['komunitas', 'detail', 20, scope];
+  const listKey = ['komunitas', 'list', 'semua', filters, scope];
+  const regionsKey = ['komunitas', 'regions', 'semua', scope];
+  const financeKey = ['pura', 'finance', 'entries', '20', '2026', undefined, '', scope];
+  const otherKey = ['komunitas', 'detail', 10, scope];
+  queryClient.setQueryData(detailKey, profile);
+  queryClient.setQueryData(listKey, { pages: [{ data: [summary] }] });
+  queryClient.setQueryData(regionsKey, { countries: [location.country] });
+  queryClient.setQueryData(financeKey, [entry]);
+  queryClient.setQueryData(otherKey, { ...profile, id: 10 });
+  const requests = [];
+  apiClient.defaults.adapter = async config => {
+    requests.push([config.method, config.url]);
+    if (config.method === 'get') throw new Error('Komunitas sudah dihapus');
+    return { config, data: {}, status: 204, statusText: 'No Content', headers: {} };
+  };
+  function ProbeDetail() { hooks.useKomunitasDetail(20); return null; }
+  renderToStaticMarkup(React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(ProbeDetail)));
+  const detail = new QueryObserver(queryClient, {
+    ...queryClient.getQueryCache().find({ queryKey: detailKey }).options,
+    refetchOnMount: false,
+  });
+  const unsubscribe = detail.subscribe(() => {});
+  const refreshStarted = Promise.withResolvers();
+  const refreshed = Promise.withResolvers();
+  const list = new QueryObserver(queryClient, {
+    queryKey: listKey, staleTime: Infinity, queryFn: () => { refreshStarted.resolve(); return refreshed.promise; },
+  });
+  const unsubscribeList = list.subscribe(() => {});
+  t.after(() => { unsubscribe(); unsubscribeList(); queryClient.clear(); });
+
+  const operation = probeMutations(queryClient).remove.mutateAsync();
+  await refreshStarted.promise;
+  queryClient.getQueryCache().onFocus();
+  refreshed.resolve({ pages: [{ data: [] }] });
+  await operation;
+
+  assert.deepEqual(requests, [['delete', '/puras/20']]);
+  assert.deepEqual(queryClient.getQueryData(listKey).pages[0].data, []);
+  assert.equal(queryClient.getQueryState(regionsKey).isInvalidated, true);
+  assert.equal(queryClient.getQueryData(financeKey), undefined);
+  assert.equal(queryClient.getQueryState(otherKey).isInvalidated, false);
+  assert.equal(queryClient.getQueryData(detailKey)?.id, 20);
+  unsubscribe();
+  assert.equal(queryClient.getQueryData(detailKey), undefined);
 });
 test('mutation gagal tidak diulang otomatis dan tidak menghapus transaksi cache', async () => {
   login(); const queryClient = client(), key = ['pura', 'finance', 'entries', '20']; queryClient.setQueryData(key, [entry]);

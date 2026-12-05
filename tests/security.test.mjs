@@ -25,6 +25,7 @@ const { authService } = await server.ssrLoadModule('/src/features/auth/services/
 const { useWartaDetail } = await server.ssrLoadModule('/src/features/warta/hooks/useWarta.ts');
 const { useRubrikList } = await server.ssrLoadModule('/src/features/rubrik-dewasa/hooks/useRubrikDewasa.ts');
 const { usePuraDetail, usePuraCeremonies } = await server.ssrLoadModule('/src/features/piodalan/hooks/usePiodalan.ts');
+const { fetchPuraObservances } = await server.ssrLoadModule('/src/features/piodalan/api/piodalanApi.ts');
 const { usePuraPiodalansData, usePiodalanAcarasData } = await server.ssrLoadModule('/src/features/kelola-pura/hooks/useKelolaPura.ts');
 const originalAdapter = apiClient.defaults.adapter;
 const originalAxiosAdapter = axios.defaults.adapter;
@@ -81,6 +82,20 @@ test('explicit login token is preserved over an older stored token', async () =>
   assert.equal(observed.headers.Authorization, 'Bearer newly-issued-token');
   await apiClient.get('/users/profile');
   assert.equal(observed.headers.Authorization, 'Bearer older-token');
+});
+
+test('public pura observances stay anonymous and resolve when a session ends mid-request', async () => {
+  useAuthStore.getState().login(user('a'), 'access-a');
+  const observations = [{ id: 12, name: 'Pura Uji' }];
+  let requested;
+  apiClient.defaults.adapter = async (config) => {
+    requested = [config.url, config.headers.get('Authorization')];
+    useAuthStore.getState().logout();
+    return response(config, { data: observations });
+  };
+
+  assert.deepEqual(await fetchPuraObservances(), observations);
+  assert.deepEqual(requested, ['/puras/observances', undefined]);
 });
 
 test('a second tab logout clears this tab’s active session and private cache', () => {

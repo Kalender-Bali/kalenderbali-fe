@@ -103,7 +103,7 @@ export function FinanceBookWorkspace({
   const showAlert = useAlertStore((state) => state.showAlert);
 
   const [activeTab, setActiveTab] = useState<FinanceBookTab>('monthly');
-  const [categoryFilter, setCategoryFilter] = useState(initialCategoryId);
+  const [selectedCategoryId, setSelectedCategoryId] = useState(initialCategoryId);
   const [entryTypeFilter, setEntryTypeFilter] = useState(initialEntryType);
 
   const [ledgerModalOpen, setLedgerModalOpen] = useState(false);
@@ -114,20 +114,26 @@ export function FinanceBookWorkspace({
   const [deleteError, setDeleteError] = useState('');
 
   const yearOptions = useMemo(() => buildYearOptions(year), [year]);
-  const parsedCategoryFilter = categoryFilter ? Number(categoryFilter) : undefined;
-
   const categoriesQuery = useReadQuery<PuraFinanceCategory[]>({
     queryKey: ['finance', 'categories'],
     queryFn: () => fetchFinanceCategories(),
     staleTime: 86_400_000,
     refetchOnWindowFocus: false,
   });
+  const categories = categoriesQuery.data ?? [];
+  const filterCategories = scope === 'community'
+    ? categories.filter((category) => category.name.trim().toLowerCase() !== 'piodalan')
+    : categories;
+  const categoryFilter = scope === 'community' && !filterCategories.some((category) => String(category.id) === selectedCategoryId)
+    ? ''
+    : selectedCategoryId;
+  const parsedCategoryFilter = categoryFilter ? Number(categoryFilter) : undefined;
 
   const entriesQuery = useReadQuery<PuraFinanceEntry[]>({
     queryKey: ['pura', 'finance', 'entries', String(puraId), String(year), parsedCategoryFilter, entryTypeFilter, authScope],
     meta: { authScoped: true },
     queryFn: () => fetchPuraFinance(puraId, year, parsedCategoryFilter, entryTypeFilter || undefined),
-    enabled: Boolean(puraId),
+    enabled: Boolean(puraId) && !(scope === 'community' && selectedCategoryId && categoriesQuery.isPending),
     staleTime: 30_000,
   });
 
@@ -175,13 +181,12 @@ export function FinanceBookWorkspace({
     updateEntryMutation.isPending ||
     deleteEntryMutation.isPending;
 
-  const categories = categoriesQuery.data ?? [];
   const subcategories = subcategoriesQuery.data ?? [];
   const periods = periodsQuery.data ?? [];
   const entries = entriesQuery.data ?? [];
 
   function handleCategoryChange(next: string) {
-    setCategoryFilter(next);
+    setSelectedCategoryId(next);
     onFiltersChange?.({ category: next || null });
   }
 
@@ -328,7 +333,7 @@ export function FinanceBookWorkspace({
           entriesLoading={entriesQuery.isLoading}
           entriesError={entriesQuery.isError ? entriesQuery.error : null}
           onRetryEntries={() => void entriesQuery.refetch()}
-          categories={categories}
+          categories={filterCategories}
           subcategories={subcategories}
           categoryFilter={categoryFilter}
           entryTypeFilter={entryTypeFilter}
