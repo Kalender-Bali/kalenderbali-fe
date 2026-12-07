@@ -49,7 +49,15 @@ export const chatApi = {
 };
 
 // Fetch diperlukan karena Axios browser tidak menyediakan stream POST yang dapat dibaca bertahap.
-export async function sendChat(id: number, operationId: string, message: string, signal: AbortSignal, onStatus: (status: ChatStatus) => void, devUnlimited = false) {
+export async function sendChat(
+  id: number,
+  operationId: string,
+  message: string,
+  signal: AbortSignal,
+  onStatus: (status: ChatStatus) => void,
+  devUnlimited = false,
+  onDelta?: (text: string) => void,
+) {
   const session = syncAuthSession();
   const { sessionId, token } = session;
   if (!sessionId || !token) throw new ChatError('Silakan masuk terlebih dahulu.', 'AUTH_REQUIRED', 401);
@@ -99,10 +107,17 @@ export async function sendChat(id: number, operationId: string, message: string,
       throw new ChatError(typeof errorBody.error === 'string' ? errorBody.error : 'Sistem sedang mengalami masalah. Silakan coba lagi.', errorBody.code, response.status);
     }
     if (!response.body || !response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream')) throw new ChatError('Respons chatbot tidak valid.');
-    const result = await readChatStream(response.body, (status) => {
-      assertCurrent();
-      onStatus(status);
-    });
+    const result = await readChatStream(
+      response.body,
+      (status) => {
+        assertCurrent();
+        onStatus(status);
+      },
+      (text) => {
+        assertCurrent();
+        onDelta?.(text);
+      },
+    );
     assertCurrent();
     return result;
   } catch (error) {

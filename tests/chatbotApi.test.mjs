@@ -143,3 +143,33 @@ test('renameRoom sends PUT to /chat/rooms/:id with trimmed title', async () => {
     apiClient.defaults.adapter = previousAdapter;
   }
 });
+
+test('sendChat forwards delta chunks and stops forwarding if auth scope changes', async () => {
+  useAuthStore.getState().login({ id: '1', name: 'A', email: 'a@example.test', role: 'admin' }, 'access');
+  const deltas = [];
+  globalThis.fetch = async () => new Response(
+    'event: status\ndata: {"stage":"composing"}\n\nevent: delta\ndata: {"text":"Halo "}\n\nevent: delta\ndata: {"text":"Bali"}\n\nevent: answer\ndata: {"answer":"Halo Bali"}\n\n',
+    { headers: { 'Content-Type': 'text/event-stream' } },
+  );
+  const result = await sendChat(4, 'op-delta-1', 'Halo', new AbortController().signal, () => {}, false, chunk => deltas.push(chunk));
+  assert.deepEqual(deltas, ['Halo ', 'Bali']);
+  assert.equal(result.answer, 'Halo Bali');
+
+  const encoder = new TextEncoder();
+  const seenBeforeChange = [];
+  let controllerRef;
+  const stream = new ReadableStream({
+    start(controller) {
+      controllerRef = controller;
+      controller.enqueue(encoder.encode('event: delta\ndata: {"text":"Pertama"}\n\n'));
+    },
+  });
+  globalThis.fetch = async () => new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } });
+  const pending = sendChat(4, 'op-delta-2', 'Halo', new AbortController().signal, () => {}, false, chunk => {
+    seenBeforeChange.push(chunk);
+    useAuthStore.getState().updateUser({ role: 'user' });
+    controllerRef.enqueue(encoder.encode('event: delta\ndata: {"text":"Kedua"}\n\n'));
+  });
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.deepEqual(seenBeforeChange, ['Pertama']);
+});

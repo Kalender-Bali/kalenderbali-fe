@@ -113,6 +113,7 @@ function ChatSession({
   const [roomLoading, setRoomLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [streamingText, setStreamingText] = useState('');
   const [error, setError] = useState('');
   const [errorCode, setErrorCode] = useState('');
   const [choiceNeedsHistory, setChoiceNeedsHistory] = useState(false);
@@ -126,7 +127,11 @@ function ChatSession({
   const [clock, setClock] = useState(() => Date.now());
   const active = useRef(true);
   const newRoomButton = useRef<HTMLButtonElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
+  const streamBufferRef = useRef('');
+  const streamRafRef = useRef<number | null>(null);
   const controller = useRef<AbortController | null>(null);
 	const sending = useRef(false);
   const loadVersion = useRef(0);
@@ -137,17 +142,56 @@ function ChatSession({
   const visibleMessages = pendingChoice ? [...messages, pendingChoice] : messages;
   const isCurrentScope = () => authQueryScope(syncAuthSession()) === scope;
 
+  function cancelStreamFrame() {
+    if (streamRafRef.current !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(streamRafRef.current);
+    }
+    streamRafRef.current = null;
+  }
+
+  function clearStreaming() {
+    cancelStreamFrame();
+    streamBufferRef.current = '';
+    setStreamingText('');
+  }
+
+  function appendStreamDelta(chunk: string) {
+    if (!active.current || !chunk) return;
+    if (streamBufferRef.current === '') {
+      streamBufferRef.current = chunk;
+      setStreamingText(chunk);
+      return;
+    }
+    streamBufferRef.current += chunk;
+    if (streamRafRef.current === null) {
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        streamRafRef.current = window.requestAnimationFrame(() => {
+          streamRafRef.current = null;
+          if (active.current) setStreamingText(streamBufferRef.current);
+        });
+      } else {
+        setStreamingText(streamBufferRef.current);
+      }
+    }
+  }
+
   useEffect(() => {
+    if (!shouldAutoScrollRef.current) return;
+    const container = messagesContainerRef.current;
+    if (streamingText && container) {
+      container.scrollTop = container.scrollHeight;
+      return;
+    }
     if (typeof messagesEndRef.current?.scrollIntoView === 'function') {
       messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages, pendingChoice, busy, status]);
+  }, [messages, pendingChoice, busy, status, streamingText]);
 
   // Batalkan permintaan dan abaikan respons lama saat akun atau halaman berubah.
   useEffect(() => {
     active.current = true;
     void Promise.all([chatApi.rooms(), chatApi.quota()]).then(([items, balance]) => { if (active.current) { setRooms(items); setQuota(balance); setError(''); } }).catch((cause: unknown) => { if (active.current) setError(messageText(cause)); }).finally(() => { if (active.current) setLoading(false); });
-    return () => { active.current = false; controller.current?.abort(); };
+    return () => { active.current = false; cancelStreamFrame(); controller.current?.abort(); };
   }, []);
   useEffect(() => {
     if (!premiumExpiresAt || isAdmin) return;
@@ -177,6 +221,8 @@ function ChatSession({
   async function openRoom(id: number) {
     if (busy || !isCurrentScope()) return;
     const version = ++loadVersion.current;
+    clearStreaming();
+    shouldAutoScrollRef.current = true;
     setRoom(id); setMessages([]); setPendingChoice(null); setRoomLoading(true); setError(''); setErrorCode('');
     try {
       const data = await chatApi.messages(id);
@@ -188,7 +234,7 @@ function ChatSession({
     catch (cause) { if (active.current && version === loadVersion.current) setError(messageText(cause)); }
     finally { if (active.current && version === loadVersion.current) setRoomLoading(false); }
   }
-  function newRoom() { if (busy) return; ++loadVersion.current; setRoom(null); setMessages([]); setPendingChoice(null); setRoomLoading(false); setError(''); setErrorCode(''); setDraft(''); setChoiceNeedsHistory(false); }
+  function newRoom() { if (busy) return; ++loadVersion.current; clearStreaming(); shouldAutoScrollRef.current = true; setRoom(null); setMessages([]); setPendingChoice(null); setRoomLoading(false); setError(''); setErrorCode(''); setDraft(''); setChoiceNeedsHistory(false); }
   function requestRoomDeletion(item: ChatRoom, trigger: HTMLButtonElement) {
     setDeleteError('');
     setDeleteTarget({ item, trigger });
@@ -252,6 +298,8 @@ function ChatSession({
     if (!isCurrentScope() || (!isAdmin && !hasActivePro({ isPro, proSource, premiumExpiresAt }))) return;
 	// Kunci segera agar dua klik cepat tidak membuat dua permintaan berbayar.
 	sending.current = true;
+    shouldAutoScrollRef.current = true;
+    clearStreaming();
     setBusy(true); setError(''); setErrorCode(''); setStatus('Memahami pertanyaan Anda…'); setDraft('');
     const abort = new AbortController(); controller.current = abort;
     let selected = room;
@@ -271,8 +319,9 @@ function ChatSession({
         if (!active.current) return;
         if (update.feature === 'keterangan') searched = true;
         setStatus(progress[update.stage] || 'Memproses permintaan Anda…');
-      }, quota?.dev_unlimited === true);
+      }, quota?.dev_unlimited === true, appendStreamDelta);
       if (active.current) {
+        clearStreaming();
         setMessages(previous => [
           ...previous,
           ...(requiresChoice ? [userMessage] : []),
@@ -290,6 +339,7 @@ function ChatSession({
       }
     } catch (cause) {
       if (active.current) {
+        clearStreaming();
         if (!requiresChoice) setDraft(message);
         // Jika stream terputus, Go bisa sudah menyimpan jawaban sebelum browser menerimanya.
         if (requiresChoice && (abort.signal.aborted || !(cause instanceof ChatError && cause.code) || cause.code === 'CHAT_CONFLICT')) setChoiceNeedsHistory(true);
@@ -451,7 +501,16 @@ function ChatSession({
             </span>
           )}
         </div>
-        <div className="flex flex-1 min-h-0 flex-col space-y-4 overflow-y-auto p-4 sm:p-6" aria-live="polite" aria-relevant="additions text">
+        <div
+          ref={messagesContainerRef}
+          onScroll={event => {
+            const el = event.currentTarget;
+            shouldAutoScrollRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          }}
+          className="flex flex-1 min-h-0 flex-col space-y-4 overflow-y-auto p-4 sm:p-6"
+          aria-live="polite"
+          aria-relevant="additions text"
+        >
           {roomLoading ? (
             <div aria-label="Memuat pesan" className="m-auto h-20 w-full max-w-md animate-pulse rounded-xl bg-slate-100" />
           ) : messages.length === 0 && !busy ? (
@@ -482,7 +541,15 @@ function ChatSession({
               <p className="whitespace-pre-wrap break-words text-white">{item.content}</p>
             )}
             {item.id === pendingChoice?.id && !busy && <p className="mt-1 text-xs text-white">Belum terkonfirmasi</p>}{Boolean(item.links?.length) && <div className="mt-3 flex flex-wrap gap-2">{item.links?.map(link => <div key={link.to} className="flex flex-wrap gap-1">{!requiresChoice && (item.clarification || (item.links?.length || 0) > 1) && <button type="button" disabled={disabled} onClick={() => void submit(link.choice)} className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-bold text-teal-700 hover:bg-teal-100 disabled:opacity-50">Pilih {link.label}</button>}<Link to={link.to} className="rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-700 hover:bg-teal-50">Lihat {link.label}</Link></div>)}</div>}{!requiresChoice && item.links && item.links.length > 1 && <p className="mt-2 text-xs text-slate-500">Pilih salah satu keterangan atau tuliskan jawaban Anda di bawah.</p>}{item.keterangan && !item.links?.length && <Link to="/keterangan" className="mt-3 inline-block font-bold text-teal-700 underline underline-offset-2">Lihat halaman Keterangan</Link>}</div></div>)}
-          {busy && <p role="status" className="inline-flex items-center gap-2 rounded-xl bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-700"><span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-teal-600" />{status}</p>}
+          {busy && (streamingText ? (
+            <div className="flex justify-start">
+              <div className="max-w-[90%] rounded-2xl border border-slate-200/70 bg-slate-50 px-4 py-3 text-sm leading-relaxed text-slate-700 sm:max-w-[80%]">
+                <ChatMessageContent content={streamingText} isStreaming />
+              </div>
+            </div>
+          ) : (
+            <p role="status" className="inline-flex items-center gap-2 rounded-xl bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-700"><span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-teal-600" />{status}</p>
+          ))}
           <div ref={messagesEndRef} />
         </div>
         <div className="shrink-0 border-t border-slate-100 p-4 sm:p-5">

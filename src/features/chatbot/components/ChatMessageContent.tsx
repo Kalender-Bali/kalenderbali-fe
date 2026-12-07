@@ -2,6 +2,7 @@ import React from 'react';
 
 interface ChatMessageContentProps {
   content: string;
+  isStreaming?: boolean;
 }
 
 type Block =
@@ -258,7 +259,7 @@ function renderTableCell(cellText: string, headerText = ''): React.ReactNode {
 /**
  * Komponen penyaji isi pesan bot dengan dukungan tabel responsif, badge nilai, list, dan heading.
  */
-export const ChatMessageContent: React.FC<ChatMessageContentProps> = ({ content }) => {
+export const ChatMessageContent: React.FC<ChatMessageContentProps> = ({ content, isStreaming = false }) => {
   const blocks = React.useMemo(() => parseBlocks(content), [content]);
 
   return (
@@ -404,6 +405,12 @@ export const ChatMessageContent: React.FC<ChatMessageContentProps> = ({ content 
             return null;
         }
       })}
+      {isStreaming && (
+        <span
+          aria-hidden="true"
+          className="ml-0.5 inline-block h-4 w-1.5 align-middle animate-pulse rounded-xs bg-[#0e9f90] dark:bg-teal-400"
+        />
+      )}
     </div>
   );
 };

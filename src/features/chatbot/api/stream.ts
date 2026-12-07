@@ -1,4 +1,5 @@
 export type ChatStatus = { stage: string; feature?: string };
+export type ChatDelta = { text: string };
 export type ChatAnswer = { answer: string; clarification_reason?: string; clarification_yes_no?: boolean; references?: unknown; usage?: { total_tokens: number } };
 
 export class ChatError extends Error {
@@ -12,7 +13,11 @@ export class ChatError extends Error {
 }
 
 // Gabungkan potongan byte sebelum membaca event; jawaban hanya diterima setelah event lengkap.
-export async function readChatStream(body: ReadableStream<Uint8Array>, onStatus: (status: ChatStatus) => void): Promise<ChatAnswer> {
+export async function readChatStream(
+  body: ReadableStream<Uint8Array>,
+  onStatus: (status: ChatStatus) => void,
+  onDelta?: (text: string) => void,
+): Promise<ChatAnswer> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -40,6 +45,7 @@ export async function readChatStream(body: ReadableStream<Uint8Array>, onStatus:
         if (!payload || typeof payload !== 'object') throw new ChatError('Respons chatbot tidak valid.');
         const item = payload as Record<string, unknown>;
         if (event === 'status' && typeof item.stage === 'string') onStatus(item as ChatStatus);
+        if (event === 'delta' && typeof item.text === 'string' && item.text.length > 0) onDelta?.(item.text);
         if (event === 'error') {
           const error = item.error as { message?: unknown; code?: unknown } | undefined;
           throw new ChatError(typeof error?.message === 'string' ? error.message : 'Sistem sedang mengalami masalah. Silakan coba lagi.', typeof error?.code === 'string' ? error.code : undefined);
