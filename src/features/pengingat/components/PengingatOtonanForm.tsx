@@ -35,10 +35,10 @@ export function PengingatOtonanForm(props: PengingatAddProps) {
     }}>
       <PengingatField label="Dasar perhitungan otonan"><PengingatSelect value={mode} onChange={value => { setMode(value as OtonanSearchType); invalidate(); }}><option value="tanggal_lahir">Tanggal lahir</option><option value="elemen_kalender">Wewaran manual</option></PengingatSelect></PengingatField>
       {mode === 'tanggal_lahir' ? <>
-        <PengingatField label="Tanggal lahir"><input required type="date" min="1800-01-01" max={today} value={birthDate} onChange={event => { setBirthDate(event.target.value); invalidate(); }} className={PENGINGAT_INPUT} /></PengingatField>
+        <PengingatField label="Tanggal lahir"><input required type="date" min="1900-01-01" max={today} value={birthDate} onChange={event => { setBirthDate(event.target.value); invalidate(); }} className={PENGINGAT_INPUT} /></PengingatField>
         <label className="min-h-11 flex items-center gap-2.5 text-sm text-slate-600 dark:text-slate-300 cursor-pointer"><input type="checkbox" checked={beforeSix} onChange={event => { setBeforeSix(event.target.checked); invalidate(); }} className="w-4 h-4 accent-teal-600" /><span>Lahir sebelum <span className="tabular-nums">06.00 WITA</span></span></label>
       </> : <PengingatPawukonFields value={pawukon} onChange={value => { setPawukon(value); invalidate(); }} />}
-      <PengingatField label="Tahun pencarian"><input type="number" required min="1800" max="2200" value={year} onChange={event => { setYear(event.target.value); invalidate(); }} className={PENGINGAT_INPUT} /></PengingatField>
+      <PengingatField label="Tahun pencarian"><input type="number" required min="1900" max="2100" value={year} onChange={event => { setYear(event.target.value); invalidate(); }} className={PENGINGAT_INPUT} /></PengingatField>
       <PengingatSearchButton loading={Boolean(submitted && query.isLoading)}>Hitung jadwal Otonan</PengingatSearchButton>
     </form>
     <PengingatSourceFeedback loading={Boolean(submitted && query.isLoading)} error={submitted && query.isError ? query.error : null} empty={Boolean(submitted && query.isSuccess && !query.isLoading && !candidates.length)} onRetry={() => void query.refetch()} />

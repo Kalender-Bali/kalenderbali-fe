@@ -106,7 +106,7 @@ export async function searchJodoh(payload: JodohRequest): Promise<JodohData> {
     // BLOK 3: PENANGANAN KESALAHAN RESPON DARI BACKEND GO
     // ------------------------------------------------------------------------
     // Ekstraksi pesan kesalahan ramah pengguna dari error envelope server Go:
-    // Contoh error: "tahun kelahiran di luar rentang 1800-2200", "tanggal masa depan", dll.
+    // Contoh error: "tahun kelahiran di luar rentang 1900-2100", "tanggal masa depan", dll.
 
     if (error?.response?.data?.error?.message) {
       const errObj = error.response.data.error;

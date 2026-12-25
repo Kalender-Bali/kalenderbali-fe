@@ -84,7 +84,7 @@ export function useKalenderTahun(year: number, activeMonth?: number, options?: {
   useEffect(() => {
     // Hanya lakukan prefetch tahun berikutnya (year + 1) jika user sudah berada
     // di pengujung tahun (November atau Desember) untuk menyambut pergantian tahun.
-    if (rawData.length > 0 && activeMonth && activeMonth >= 11 && year < 2200 && options?.enabled !== false) {
+    if (rawData.length > 0 && activeMonth && activeMonth >= 11 && year < 2100 && options?.enabled !== false) {
       const nextYear = year + 1;
       queryClient.prefetchQuery({
         queryKey: ['kalender', nextYear],

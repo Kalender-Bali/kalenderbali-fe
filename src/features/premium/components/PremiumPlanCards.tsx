@@ -35,7 +35,7 @@ function isProductPro(product: SubscriptionProduct): boolean {
 function isProductYearly(product: SubscriptionProduct): boolean {
   const id = (product.product_id || '').trim().toLowerCase();
   const name = (product.name || '').trim().toLowerCase();
-  return id.includes('tahunan') || id.includes('tahun') || name.includes('tahun');
+  return id.includes('tahunan') || id.includes('tahun') || id.includes('360') || name.includes('tahun') || name.includes('360');
 }
 
 function formatRupiah(val: number): string {
@@ -51,8 +51,8 @@ function formatRupiah(val: number): string {
  * KOMPONEN: PremiumPlanCards (2 Kartu Tier: Kiri Premium, Kanan Pro)
  * ==============================================================================
  * Menampilkan 2 kartu bersebelahan:
- *  - Kiri : Member Premium (dengan segmented slider 1 Bulan / 1 Tahun)
- *  - Kanan: Member Pro + Asisten Chatbot AI (dengan segmented slider 1 Bulan / 1 Tahun)
+ *  - Kiri : Member Premium (dengan segmented slider 30 Hari / 360 Hari)
+ *  - Kanan: Member Pro + Asisten Chatbot AI (dengan segmented slider 30 Hari / 360 Hari)
  *  - Tombol CTA kontekstual sesuai status user (Free, Premium, Pro, Contributor, Admin, & Pending)
  * ==============================================================================
  */
@@ -109,7 +109,7 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
     .sort((a, b) => a.price - b.price);
 
   const getCtaState = (productIsPro: boolean, isYearly: boolean) => {
-    const durationSuffix = isYearly ? '+1 Tahun' : '+1 Bulan';
+    const durationSuffix = isYearly ? '+360 Hari' : '+30 Hari';
 
     if (isAdmin) {
       return {
@@ -183,7 +183,7 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
     }
 
     return {
-      label: isYearly ? 'Pilih Paket 1 Tahun' : 'Pilih Paket 1 Bulan',
+      label: isYearly ? 'Pilih Paket 360 Hari' : 'Pilih Paket 30 Hari',
       disabled: hasPendingOrder,
       helperNote: hasPendingOrder
         ? 'Selesaikan atau batalkan pembayaran menunggu terlebih dahulu.'
@@ -244,7 +244,7 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
             : 'border border-slate-200/90 dark:border-slate-800 shadow-xs hover:border-teal-500/40'
         }`}
       >
-        {/* Badge Hemat Saat Mode 1 Tahun Aktif */}
+        {/* Badge Hemat Saat Mode 360 Hari Aktif */}
         {isYearly && (
           <div
             className={`absolute -top-3.5 left-1/2 -translate-x-1/2 text-white text-[11px] font-extrabold uppercase tracking-wider py-1 px-3.5 rounded-full shadow-sm flex items-center gap-1.5 whitespace-nowrap ${
@@ -254,8 +254,8 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
             <Crown size={13} className="fill-white" />
             <span>
               {savedMonths > 0
-                ? `Paling Hemat • ${savedMonths} Bulan Gratis`
-                : 'Paket Hemat 1 Tahun'}
+                ? `Paling Hemat • Hemat ${savedMonths * 30} Hari`
+                : 'Paket Hemat 360 Hari'}
             </span>
           </div>
         )}
@@ -301,7 +301,7 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
             </div>
           </div>
 
-          {/* Segmented Sliding Pill Durasi (1 Bulan / 1 Tahun) */}
+          {/* Segmented Sliding Pill Durasi (30 Hari / 360 Hari) */}
           <div
             role="radiogroup"
             aria-label={`Pilih jangka waktu ${isProGroup ? 'Member Pro' : 'Member Premium'}`}
@@ -332,7 +332,7 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
               }`}
             >
-              1 Bulan
+              30 Hari
             </button>
 
             <button
@@ -349,7 +349,7 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
               }`}
             >
-              <span>1 Tahun</span>
+              <span>360 Hari</span>
               {savedMonths > 0 && (
                 <span
                   className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-full leading-none ${
@@ -358,7 +358,7 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
                       : 'bg-[#e6f7f5] dark:bg-teal-950/80 text-[#0f766e] dark:text-teal-300'
                   }`}
                 >
-                  Hemat {savedMonths} bln
+                  Hemat {savedMonths * 30} hr
                 </span>
               )}
             </button>
@@ -374,16 +374,16 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
                 {formatRupiah(selectedProduct.price)}
               </span>
               <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">
-                {isYearly ? '/ 1 Tahun' : '/ 1 Bulan'}
+                {isYearly ? '/ 360 Hari' : '/ 30 Hari'}
               </span>
             </div>
 
             <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 mt-1 tabular-nums">
               {isYearly
                 ? yearlySavings > 0
-                  ? `Setara ${formatRupiah(monthlyEquivalent)}/bulan (Hemat ${formatRupiah(yearlySavings)})`
-                  : `Setara ${formatRupiah(monthlyEquivalent)}/bulan`
-                : 'Masa aktif 1 bulan kalender penuh'}
+                  ? `Setara ${formatRupiah(monthlyEquivalent)}/30 hari (Hemat ${formatRupiah(yearlySavings)})`
+                  : `Setara ${formatRupiah(monthlyEquivalent)}/30 hari`
+                : 'Masa aktif 30 hari penuh'}
             </p>
           </div>
 
@@ -421,8 +421,8 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
                   </div>
                   <span>
                     {isYearly
-                      ? 'Masa aktif 1 tahun kalender penuh'
-                      : 'Masa aktif 1 bulan kalender'}
+                      ? 'Masa aktif 360 hari penuh'
+                      : 'Masa aktif 30 hari'}
                   </span>
                 </div>
               </>
@@ -455,8 +455,8 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
                   </div>
                   <span>
                     {isYearly
-                      ? 'Prioritas verifikasi data & masa aktif 1 tahun kalender'
-                      : 'Masa aktif 1 bulan kalender'}
+                      ? 'Prioritas verifikasi data & masa aktif 360 hari'
+                      : 'Masa aktif 30 hari'}
                   </span>
                 </div>
               </>
@@ -513,7 +513,7 @@ export const PremiumPlanCards: React.FC<PremiumPlanCardsProps> = ({
           Pilihan Paket Member
         </h2>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium">
-          Pilih tier Premium atau Pro, lalu geser durasi 1 Bulan / 1 Tahun sesuai kebutuhan Anda. Perpanjangan otomatis menambah masa aktif.
+          Pilih tier Premium atau Pro, lalu geser durasi 30 Hari / 360 Hari sesuai kebutuhan Anda. Perpanjangan otomatis menambah masa aktif.
         </p>
       </div>
 

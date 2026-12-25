@@ -3,7 +3,7 @@ import type { ChatSettings } from '@/features/chatbot/api/chatApi';
 export type LimitKey = Exclude<keyof ChatSettings, 'maintenance'>;
 export type LimitDraft = Record<LimitKey, string>;
 export const limitLabels: Record<LimitKey, string> = {
-  pro_window_tokens: 'Kuota token Pro (per 5 jam)',
+  pro_window_tokens: 'Kuota token Pro (per 30 hari)',
 };
 
 // Tolak angka pecahan dan overflow sebelum pengaturan dikirim ke database.

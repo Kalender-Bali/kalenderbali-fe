@@ -90,7 +90,7 @@ export function MengaturDewasaForm({
           </div>
           <div className={embedded ? '' : mode === 'activity' ? 'xl:col-span-3' : 'xl:col-span-5'}>
             <label htmlFor="dewasa-year" className={labelClass}>Tahun</label>
-            <input id="dewasa-year" type="number" inputMode="numeric" min="1800" max="2200" step="1" required placeholder="Masukkan Tahun Target" value={year} onChange={(e) => onYearChange(e.target.value)} className={`${inputClass} tabular-nums placeholder:text-slate-400`} />
+            <input id="dewasa-year" type="number" inputMode="numeric" min="1900" max="2100" step="1" required placeholder="Masukkan Tahun Target" value={year} onChange={(e) => onYearChange(e.target.value)} className={`${inputClass} tabular-nums placeholder:text-slate-400`} />
           </div>
           {!embedded && <div className="sm:col-span-2 xl:col-span-2">{searchAction}</div>}
         </div>

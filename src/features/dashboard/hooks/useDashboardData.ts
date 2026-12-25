@@ -195,7 +195,7 @@ export function useDashboardData() {
   const holidaysThisYear = useMemo(() => extractTopUpcomingHariRaya(
     rawCalendarDays, todayWITA, calendarYear, calendarMonth, HOLIDAY_LIMIT,
   ), [rawCalendarDays, todayWITA, calendarYear, calendarMonth]);
-  const needsNextHolidayYear = rawCalendarDays.length > 0 && calendarYear < 2200 && holidaysThisYear.length < HOLIDAY_LIMIT;
+  const needsNextHolidayYear = rawCalendarDays.length > 0 && calendarYear < 2100 && holidaysThisYear.length < HOLIDAY_LIMIT;
   const { kalenderData: nextCalendarYearDays } = useKalenderTahun(calendarYear + 1, undefined, { enabled: needsNextHolidayYear });
   const upcomingHariRaya = useMemo(() => {
     if (!needsNextHolidayYear || !nextCalendarYearDays.length) return holidaysThisYear;
@@ -211,7 +211,7 @@ export function useDashboardData() {
     ? extractTopUpcomingPiodalan(todayYearCalendarDays, purasList, todayWITA, PIODALAN_LIMIT) : [],
   [todayYearCalendarDays, purasList, todayWITA]);
   const needsNextPiodalanYear = todayYearCalendarDays.length > 0 && Boolean(purasList?.length)
-    && todayParsed.year < 2200 && piodalanThisYear.length < PIODALAN_LIMIT;
+    && todayParsed.year < 2100 && piodalanThisYear.length < PIODALAN_LIMIT;
   const { kalenderData: nextTodayYearCalendarDays, isLoading: isNextPiodalanYearLoading } = useKalenderTahun(
     todayParsed.year + 1, undefined, { enabled: needsNextPiodalanYear },
   );

@@ -277,12 +277,12 @@ test('handleCheckout surfaces 409 PENDING_ORDER_EXISTS conflict cleanly', async 
   assert.match(useAlertStore.getState().message, /menunggu penyelesaian/);
 });
 
-test('PremiumPlanCards renders 2 tier cards (Premium left, Pro right) with 1 Bulan/1 Tahun sliders and contextual CTAs', () => {
+test('PremiumPlanCards renders 2 tier cards (Premium left, Pro right) with 30 Hari/360 Hari sliders and contextual CTAs', () => {
   const fourProducts = [
-    { id: 1, product_id: 'member_premium_bulanan_1', name: 'Member Premium 1 Bulan', price: 5000, tier: 'premium' },
-    { id: 2, product_id: 'member_premium_tahunan_1', name: 'Member Premium 1 Tahun', price: 50000, tier: 'premium' },
-    { id: 3, product_id: 'member_pro_bulanan_1', name: 'Member Pro 1 Bulan', price: 15000, tier: 'pro' },
-    { id: 4, product_id: 'member_pro_tahunan_1', name: 'Member Pro 1 Tahun', price: 150000, tier: 'pro' },
+    { id: 1, product_id: 'member_premium_bulanan_1', name: 'Member Premium 30 Hari', price: 5000, tier: 'premium' },
+    { id: 2, product_id: 'member_premium_tahunan_1', name: 'Member Premium 360 Hari', price: 50000, tier: 'premium' },
+    { id: 3, product_id: 'member_pro_bulanan_1', name: 'Member Pro 30 Hari', price: 15000, tier: 'pro' },
+    { id: 4, product_id: 'member_pro_tahunan_1', name: 'Member Pro 360 Hari', price: 150000, tier: 'pro' },
   ];
   const future = '2199-01-01T00:00:00Z';
 
@@ -295,16 +295,16 @@ test('PremiumPlanCards renders 2 tier cards (Premium left, Pro right) with 1 Bul
   const proIndex = freeMonthlyHtml.indexOf('Member Pro');
   assert.ok(premiumIndex !== -1 && proIndex !== -1 && premiumIndex < proIndex);
   assert.equal((freeMonthlyHtml.match(/role="radiogroup"/g) ?? []).length, 2);
-  assert.match(freeMonthlyHtml, /1 Bulan/);
-  assert.match(freeMonthlyHtml, /1 Tahun/);
-  assert.match(freeMonthlyHtml, /Member Premium 1 Bulan/);
-  assert.match(freeMonthlyHtml, /Member Pro 1 Bulan/);
-  assert.doesNotMatch(freeMonthlyHtml, /Member Premium 1 Tahun/);
-  assert.doesNotMatch(freeMonthlyHtml, /Member Pro 1 Tahun/);
+  assert.match(freeMonthlyHtml, /30 Hari/);
+  assert.match(freeMonthlyHtml, /360 Hari/);
+  assert.match(freeMonthlyHtml, /Member Premium 30 Hari/);
+  assert.match(freeMonthlyHtml, /Member Pro 30 Hari/);
+  assert.doesNotMatch(freeMonthlyHtml, /Member Premium 360 Hari/);
+  assert.doesNotMatch(freeMonthlyHtml, /Member Pro 360 Hari/);
   assert.match(freeMonthlyHtml, /Rp\s*5\.000/);
   assert.match(freeMonthlyHtml, /Rp\s*15\.000/);
-  assert.match(freeMonthlyHtml, /1 bulan kalender/);
-  assert.match(freeMonthlyHtml, /Pilih Paket 1 Bulan/);
+  assert.match(freeMonthlyHtml, /Masa aktif 30 hari/);
+  assert.match(freeMonthlyHtml, /Pilih Paket 30 Hari/);
 
   const freeYearlyHtml = renderToStaticMarkup(React.createElement(PremiumPlanCards, {
     products: fourProducts,
@@ -312,56 +312,56 @@ test('PremiumPlanCards renders 2 tier cards (Premium left, Pro right) with 1 Bul
     initialPeriod: 'yearly',
     onSelectProduct() {},
   }));
-  assert.match(freeYearlyHtml, /Member Premium 1 Tahun/);
-  assert.match(freeYearlyHtml, /Member Pro 1 Tahun/);
+  assert.match(freeYearlyHtml, /Member Premium 360 Hari/);
+  assert.match(freeYearlyHtml, /Member Pro 360 Hari/);
   assert.match(freeYearlyHtml, /Rp\s*50\.000/);
   assert.match(freeYearlyHtml, /Rp\s*150\.000/);
   assert.match(freeYearlyHtml, /Hemat\s+Rp\s*10\.000/);
   assert.match(freeYearlyHtml, /Hemat\s+Rp\s*30\.000/);
-  assert.match(freeYearlyHtml, /Paling Hemat • 2 Bulan Gratis/);
-  assert.match(freeYearlyHtml, /1 tahun kalender/);
-  assert.match(freeYearlyHtml, /Pilih Paket 1 Tahun/);
+  assert.match(freeYearlyHtml, /Paling Hemat • Hemat 60 Hari/);
+  assert.match(freeYearlyHtml, /Masa aktif 360 hari/);
+  assert.match(freeYearlyHtml, /Pilih Paket 360 Hari/);
 
   const premHtml = renderToStaticMarkup(React.createElement(PremiumPlanCards, {
     products: fourProducts,
     user: { id: '1', name: 'Prem', email: 'p@test', role: 'user', isPremium: true, premiumExpiresAt: future },
-    activeSubscription: { is_premium: true, is_pro: false, plan_tier: 'premium', active_until: future, active_product: 'Member Premium 1 Bulan' },
+    activeSubscription: { is_premium: true, is_pro: false, plan_tier: 'premium', active_until: future, active_product: 'Member Premium 30 Hari' },
     processingProductId: null,
     onSelectProduct() {},
   }));
-  assert.match(premHtml, /Perpanjang \(\+1 Bulan\)/);
+  assert.match(premHtml, /Perpanjang \(\+30 Hari\)/);
   assert.match(premHtml, /Upgrade ke Pro/);
   assert.match(premHtml, /otomatis di-pause/);
 
   const premYearlyHtml = renderToStaticMarkup(React.createElement(PremiumPlanCards, {
     products: fourProducts,
     user: { id: '1', name: 'Prem', email: 'p@test', role: 'user', isPremium: true, premiumExpiresAt: future },
-    activeSubscription: { is_premium: true, is_pro: false, plan_tier: 'premium', active_until: future, active_product: 'Member Premium 1 Bulan' },
+    activeSubscription: { is_premium: true, is_pro: false, plan_tier: 'premium', active_until: future, active_product: 'Member Premium 30 Hari' },
     processingProductId: null,
     initialPeriod: 'yearly',
     onSelectProduct() {},
   }));
-  assert.match(premYearlyHtml, /Perpanjang \(\+1 Tahun\)/);
+  assert.match(premYearlyHtml, /Perpanjang \(\+360 Hari\)/);
 
   const proHtml = renderToStaticMarkup(React.createElement(PremiumPlanCards, {
     products: fourProducts,
     user: { id: '2', name: 'Pro', email: 'pro@test', role: 'user', isPremium: true, isPro: true, premiumExpiresAt: future },
-    activeSubscription: { is_premium: true, is_pro: true, plan_tier: 'pro', active_until: future, active_product: 'Member Pro 1 Bulan' },
+    activeSubscription: { is_premium: true, is_pro: true, plan_tier: 'pro', active_until: future, active_product: 'Member Pro 30 Hari' },
     processingProductId: null,
     onSelectProduct() {},
   }));
   assert.match(proHtml, /Sudah Termasuk di Pro/);
-  assert.match(proHtml, /Perpanjang Pro \(\+1 Bulan\)/);
+  assert.match(proHtml, /Perpanjang Pro \(\+30 Hari\)/);
 
   const proYearlyHtml = renderToStaticMarkup(React.createElement(PremiumPlanCards, {
     products: fourProducts,
     user: { id: '2', name: 'Pro', email: 'pro@test', role: 'user', isPremium: true, isPro: true, premiumExpiresAt: future },
-    activeSubscription: { is_premium: true, is_pro: true, plan_tier: 'pro', active_until: future, active_product: 'Member Pro 1 Bulan' },
+    activeSubscription: { is_premium: true, is_pro: true, plan_tier: 'pro', active_until: future, active_product: 'Member Pro 30 Hari' },
     processingProductId: null,
     initialPeriod: 'yearly',
     onSelectProduct() {},
   }));
-  assert.match(proYearlyHtml, /Perpanjang Pro \(\+1 Tahun\)/);
+  assert.match(proYearlyHtml, /Perpanjang Pro \(\+360 Hari\)/);
 
   const contribHtml = renderToStaticMarkup(React.createElement(PremiumPlanCards, {
     products: fourProducts,

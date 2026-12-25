@@ -110,7 +110,7 @@ export async function searchGarisHidup(
     // ========================================================================
     // Ekstraksi pesan kesalahan ramah pengguna dari error envelope server Go:
     // Contoh error: "peserta 2: tanggal lahir tidak boleh di masa depan",
-    // "tahun kelahiran di luar rentang 1800-2200", dsb.
+    // "tahun kelahiran di luar rentang 1900-2100", dsb.
 
     const err = error as {
       response?: {

@@ -125,7 +125,7 @@ export function useHariRayaData(year: number, activeMonth: number = 9) {
 
   // 3. Silent Background Prefetching Tahun Berikutnya (fe_strategy.md Bab 4)
   useEffect(() => {
-    if (rawCalendarDays.length > 0 && activeMonth >= 11 && year < 2200) {
+    if (rawCalendarDays.length > 0 && activeMonth >= 11 && year < 2100) {
       const nextYear = year + 1;
       queryClient.prefetchQuery({
         queryKey: ['kalender', nextYear],

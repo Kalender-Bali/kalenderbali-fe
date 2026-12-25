@@ -12,7 +12,7 @@ export function readDewasaUrlContext(params: URLSearchParams, today: string = ge
   return {
     mode: params.get('mode') === 'custom' ? 'custom' as const : 'activity' as const,
     month: Number.isInteger(month) && month >= 1 && month <= 12 ? month : todayMonth,
-    year: String(Number.isInteger(year) && year >= 1800 && year <= 2200 ? year : todayYear),
+    year: String(Number.isInteger(year) && year >= 1900 && year <= 2100 ? year : todayYear),
     activityId: /^[1-9]\d{0,19}$/.test(activity) ? activity : '',
   };
 }
@@ -143,7 +143,7 @@ export function summarizeSearchCriteria(
 
 // Rentang memakai tanggal sipil saja; backend menghitung aturan kalender Bali.
 function buildMonthRange(month: number, year: number) {
-  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 1800 || year > 2200) {
+  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 1900 || year > 2100) {
     return null;
   }
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();

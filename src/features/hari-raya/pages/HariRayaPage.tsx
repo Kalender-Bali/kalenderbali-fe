@@ -54,7 +54,7 @@ export default function HariRayaPage() {
   const activeYear = useMemo(() => {
     const raw = searchParams.get('year');
     const parsed = raw ? parseInt(raw, 10) : defaultYear;
-    return isNaN(parsed) || parsed < 1800 || parsed > 2200 ? defaultYear : parsed;
+    return isNaN(parsed) || parsed < 1900 || parsed > 2100 ? defaultYear : parsed;
   }, [searchParams, defaultYear]);
 
   const activeMonth = useMemo(() => {

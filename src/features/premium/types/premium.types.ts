@@ -19,7 +19,7 @@ export interface SubscriptionProduct {
   id: number;
   /** Identifier unik produk dari provider (contoh: "member_premium_bulanan_1") */
   product_id: string;
-  /** Nama tampilan paket langganan (contoh: "Member Premium 1 Bulan") */
+  /** Nama tampilan paket langganan (contoh: "Member Premium 30 Hari") */
   name: string;
   /** Harga paket dalam nominal Rupiah numerik (contoh: 5000 atau 50000) */
   price: number;

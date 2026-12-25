@@ -34,8 +34,8 @@ test('tanggal tidak ada, tahun nonkabisat, dan format URL yang keliru ditolak', 
   }
 });
 
-test('validasi sipil cocok dengan kalender Gregorian pada seluruh tahun API 1800–2200', () => {
-  for (let year = 1800; year <= 2200; year++) {
+test('validasi sipil cocok dengan kalender Gregorian pada seluruh tahun API 1900–2100', () => {
+  for (let year = 1900; year <= 2100; year++) {
     for (let month = 1; month <= 12; month++) {
       for (let day = 0; day <= 32; day++) {
         const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;

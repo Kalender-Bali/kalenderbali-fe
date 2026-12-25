@@ -26,11 +26,14 @@ function roomLabel(room: ChatRoom) {
   return Number.isNaN(date.getTime()) ? 'Percakapan' : `Percakapan ${new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Makassar' }).format(date)}`;
 }
 
-function formatWitaTime(iso?: string | null): string | null {
+function formatWitaDateTime(iso?: string | null): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
   return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
@@ -203,12 +206,22 @@ function ChatSession({
   useEffect(() => {
     if (!quota || quota.can_start || quota.unlimited || quota.dev_unlimited || !quota.resets_at) return;
     const reset = Date.parse(quota.resets_at);
-    if (!Number.isFinite(reset) || reset <= Date.now()) return;
-    // Setelah reset jendela 5 jam, ambil saldo baru tanpa menunggu pengguna mengirim pesan.
-    const timer = window.setTimeout(() => {
-      void chatApi.quota().then(value => { if (active.current) setQuota(value); }).catch(() => { if (active.current) setError('Kuota belum dapat diperiksa. Silakan muat ulang.'); });
-    }, Math.min(reset - Date.now() + 1000, 2147483647));
-    return () => window.clearTimeout(timer);
+    if (!Number.isFinite(reset)) return;
+    let timer: number | undefined;
+    const scheduleNext = () => {
+      const remainingMs = reset - Date.now();
+      if (remainingMs <= 0) return;
+      if (remainingMs > 2147483647) {
+        timer = window.setTimeout(scheduleNext, 2147483647);
+        return;
+      }
+      // Setelah siklus 30 hari berakhir, ambil saldo baru tanpa menunggu pengguna mengirim pesan.
+      timer = window.setTimeout(() => {
+        void chatApi.quota().then(value => { if (active.current) setQuota(value); }).catch(() => { if (active.current) setError('Kuota belum dapat diperiksa. Silakan muat ulang.'); });
+      }, remainingMs + 1000);
+    };
+    scheduleNext();
+    return () => { if (timer !== undefined) window.clearTimeout(timer); };
   }, [quota]);
 
   async function refresh() {
@@ -358,7 +371,7 @@ function ChatSession({
 
   const isMaintenance = !isAdmin && (quota?.maintenance === true || errorCode === 'CHAT_MAINTENANCE');
   const requiresPro = isExpired || errorCode === 'PRO_REQUIRED' || errorCode === 'PREMIUM_REQUIRED';
-  const resetTime = formatWitaTime(quota?.resets_at);
+  const resetDateTime = formatWitaDateTime(quota?.resets_at);
   const disabled = busy || loading || roomLoading || choiceNeedsHistory || !quota?.can_start || requiresPro || isMaintenance;
   return <div className="space-y-4">
     {isMaintenance && (
@@ -481,10 +494,10 @@ function ChatSession({
           {quota.unlimited || quota.dev_unlimited ? (
             <p className="text-xs font-bold text-teal-700 dark:text-teal-300">Kuota tidak terbatas (Admin)</p>
           ) : <>
-            <span className="text-[11px] font-extrabold uppercase tracking-widest text-teal-700 dark:text-teal-300">Sisa kuota (jendela 5 jam)</span>
+            <span className="text-[11px] font-extrabold uppercase tracking-widest text-teal-700 dark:text-teal-300">Sisa kuota (30 hari)</span>
             <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 dark:text-slate-100">{quota.remaining.toLocaleString('id-ID')} <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">token</span></p>
             <p className="mt-1 text-xs tabular-nums text-slate-500 dark:text-slate-400">
-              {resetTime ? `Direset pukul ${resetTime} WITA` : 'Jendela 5 jam dimulai saat pesan pertama'}
+              {resetDateTime ? `Diperbarui ${resetDateTime} WITA` : 'Diperbarui otomatis setiap 30 hari masa langganan Pro'}
             </p>
           </>}
         </div>}
@@ -567,8 +580,8 @@ function ChatSession({
             </div>
           ) : quota && !quota.can_start ? (
             <div role="alert" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
-              Sisa kuota jendela 5 jam belum cukup untuk memulai pesan.
-              {resetTime ? <span className="tabular-nums"> Direset pukul {resetTime} WITA.</span> : ''}{' '}
+              Sisa kuota periode 30 hari ini sudah habis.
+              {resetDateTime ? <span className="tabular-nums"> Diperbarui {resetDateTime} WITA.</span> : ''}{' '}
               <button type="button" onClick={() => void refresh()} className="font-bold underline">Periksa kembali</button>
             </div>
           ) : null}

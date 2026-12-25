@@ -133,7 +133,7 @@ export interface GarisHidupParticipantRequest {
   /** Nama peserta (opsional, maks 100 karakter Unicode) */
   nama?: string;
 
-  /** Tanggal lahir berformat ISO YYYY-MM-DD (wajib, tahun 1800 - 2200, tidak boleh di masa depan) */
+  /** Tanggal lahir berformat ISO YYYY-MM-DD (wajib, tahun 1900 - 2100, tidak boleh di masa depan) */
   tanggal_lahir: string;
 }
 

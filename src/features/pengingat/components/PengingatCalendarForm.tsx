@@ -40,7 +40,7 @@ export function PengingatCalendarForm({ kind, ...props }: PengingatAddProps & { 
   const [selectedKey, setSelectedKey] = useState('');
   const puras = useReadQuery({ queryKey: ['piodalan', 'puras', 'all'], queryFn: () => fetchPuraList(), enabled: kind === 'piodalan' && origin === 'fitur', staleTime: 24 * 60 * 60 * 1000 });
   const holidays = useReadQuery({ queryKey: ['hari-raya', 'master'], queryFn: fetchMasterHariRaya, enabled: kind === 'hari-raya' && origin === 'fitur', staleTime: Infinity });
-  const validYear = /^\d{4}$/.test(year) && Number(year) >= 1800 && Number(year) <= 2200;
+  const validYear = /^\d{4}$/.test(year) && Number(year) >= 1900 && Number(year) <= 2100;
   const sasih = useReadQuery({ queryKey: ['pengingat', 'sasih-calendar', Number(year)], queryFn: () => fetchKalenderTahun(Number(year)), enabled: origin === 'pribadi' && basis === 'sasih' && validYear, staleTime: 30 * 60 * 1000 });
   const sasihOptions = [...new Set((sasih.data ?? []).map(day => day.sasih.nama_sasih))].map(name => ({ id: name, name }));
   const invalidate = () => { setSubmitted(null); setSelectedKey(''); };
@@ -64,7 +64,7 @@ export function PengingatCalendarForm({ kind, ...props }: PengingatAddProps & { 
     },
   });
   const isDated = origin === 'pribadi' && basis === 'tanggal';
-  const candidates = isDated && date && date >= today && date <= '2200-12-31' ? privateCalendarCandidates(kind, { basis: 'tanggal', date }, [date], today)
+  const candidates = isDated && date && date >= today && date <= '2100-12-31' ? privateCalendarCandidates(kind, { basis: 'tanggal', date }, [date], today)
     : submitted && query.data && !query.isLoading && !query.isError ? query.data.filter(item => item.nextDate >= today) : [];
   const selected = candidates.find(item => item.key === selectedKey) ?? candidates[0] ?? null;
   const availablePuras = puras.data?.filter(pura => String(pura.id) === puraId || `${pura.name} ${pura.city ?? ''}`.toLocaleLowerCase('id').includes(puraSearch.trim().toLocaleLowerCase('id')));
@@ -101,9 +101,9 @@ export function PengingatCalendarForm({ kind, ...props }: PengingatAddProps & { 
           <div className="grid sm:grid-cols-2 gap-3"><PengingatField label="Sasih"><PengingatSelect disabled={sasih.isLoading || sasih.isError} value={sasihId} onChange={value => { setSasihId(value); invalidate(); }}><option value="">Pilih Sasih</option>{sasihOptions.map(item => <option key={item.id} value={String(item.id)}>{item.name}</option>)}</PengingatSelect></PengingatField><PengingatField label="Purnama / Tilem"><PengingatSelect value={phase} onChange={value => { setPhase(value as typeof phase); invalidate(); }}><option>Purnama</option><option>Tilem</option></PengingatSelect></PengingatField></div>
           <PengingatSourceFeedback loading={sasih.isLoading} error={sasih.isError ? sasih.error : null} onRetry={() => void sasih.refetch()} />
         </>}
-        {basis === 'tanggal' && <PengingatField label="Tanggal pelaksanaan"><input required type="date" min={today} max="2200-12-31" value={date} onChange={event => { setDate(event.target.value); invalidate(); }} className={PENGINGAT_INPUT} /></PengingatField>}
+        {basis === 'tanggal' && <PengingatField label="Tanggal pelaksanaan"><input required type="date" min={today} max="2100-12-31" value={date} onChange={event => { setDate(event.target.value); invalidate(); }} className={PENGINGAT_INPUT} /></PengingatField>}
       </>}
-      {!isDated && <><PengingatField label="Tahun pencarian"><input required type="number" min="1800" max="2200" value={year} onChange={event => { setYear(event.target.value); setSasihId(''); invalidate(); }} className={PENGINGAT_INPUT} /></PengingatField><PengingatSearchButton loading={Boolean(submitted && query.isLoading)}>Cari jadwal {featureName}</PengingatSearchButton></>}
+      {!isDated && <><PengingatField label="Tahun pencarian"><input required type="number" min="1900" max="2100" value={year} onChange={event => { setYear(event.target.value); setSasihId(''); invalidate(); }} className={PENGINGAT_INPUT} /></PengingatField><PengingatSearchButton loading={Boolean(submitted && query.isLoading)}>Cari jadwal {featureName}</PengingatSearchButton></>}
     </form>
     {!isDated && <PengingatSourceFeedback loading={Boolean(submitted && query.isLoading)} error={submitted && query.isError ? query.error : null} empty={Boolean(submitted && query.isSuccess && !query.isLoading && !candidates.length)} onRetry={() => void query.refetch()} />}
     <PengingatResultPicker candidates={candidates} selected={selected} today={today} onSelect={setSelectedKey} />

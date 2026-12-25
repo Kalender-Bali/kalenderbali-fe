@@ -49,7 +49,7 @@ export const PREMIUM_BENEFITS: BenefitCardItem[] = [
     badge: 'Khusus Pro',
     title: 'Asisten AI Kalender Bali',
     description:
-      'Tanya jawab interaktif seputar istilah Wariga, Dewasa Ayu, Hari Raya, dan Kalender Bali dengan kuota token jendela 5 jam khusus untuk Member Pro.',
+      'Tanya jawab interaktif seputar istilah Wariga, Dewasa Ayu, Hari Raya, dan Kalender Bali dengan kuota token bulanan (diperbarui setiap 30 hari) khusus untuk Member Pro.',
   },
 ];
 

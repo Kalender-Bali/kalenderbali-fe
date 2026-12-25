@@ -7,7 +7,7 @@ export function buildRubrikSearch(rules: DewasaCustomRules, month: number, year:
     const request = buildCustomSearchRequest(rules, month, year);
     return request && { ...request, include_rejected: false };
   }
-  if (!Number.isInteger(year) || year < 1800 || year > 2200) return null;
+  if (!Number.isInteger(year) || year < 1900 || year > 2100) return null;
   // API menerima satu tahun sipil, termasuk tahun kabisat.
   return {
     mode: 'custom', custom: rules, tanggal_mulai: toISODateString(year, 1, 1),

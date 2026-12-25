@@ -130,7 +130,7 @@ export default function MengaturDewasaPage() {
 
   useEffect(() => {
     const year = Number(form.year);
-    const context = form.month && Number.isInteger(year) && year >= 1800 && year <= 2200 ? ` · ${getIndoMonthName(form.month)} ${year}` : '';
+    const context = form.month && Number.isInteger(year) && year >= 1900 && year <= 2100 ? ` · ${getIndoMonthName(form.month)} ${year}` : '';
     document.title = selectedResult ? `${formatFullIndoDate(selectedResult.tanggal)} · Mengatur Dewasa | Kalender Bali` : `Mengatur Dewasa${context} | Kalender Bali`;
   }, [form.month, form.year, selectedResult]);
 
@@ -153,7 +153,7 @@ export default function MengaturDewasaPage() {
     if (next.month) nextParams.set('month', String(next.month));
     else nextParams.delete('month');
     const year = Number(next.year);
-    if (Number.isInteger(year) && year >= 1800 && year <= 2200) nextParams.set('year', String(year));
+    if (Number.isInteger(year) && year >= 1900 && year <= 2100) nextParams.set('year', String(year));
     else nextParams.delete('year');
     const activeId = next.activityId || (next.mode === 'activity' ? effectiveActivityId : '');
     if (next.mode === 'activity' && activeId) nextParams.set('activity', activeId);
@@ -179,7 +179,7 @@ export default function MengaturDewasaPage() {
       }
       request = buildCustomSearchRequest(built.rules, form.month, Number(form.year));
       if (!request) {
-        setValidationError('Pilih bulan dan tahun yang valid (1800–2200).');
+        setValidationError('Pilih bulan dan tahun yang valid (1900–2100).');
         return;
       }
     }
