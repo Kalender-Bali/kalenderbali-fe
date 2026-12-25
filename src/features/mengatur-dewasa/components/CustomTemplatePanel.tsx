@@ -9,16 +9,16 @@ import {
   MAX_TEMPLATE_DESCRIPTION_LENGTH,
   MAX_TEMPLATE_NAME_LENGTH,
   countDraftCriteria,
-  deleteTemplate,
   draftSignature,
-  duplicateTemplate,
-  loadSavedTemplates,
-  saveTemplate,
   type SavedCustomDewasaTemplate,
 } from '../utils/customTemplateStorage';
+import { useUserDewasaTemplates } from '../hooks/useUserDewasaTemplates';
+import type { DewasaCriteriaField, DewasaCriteriaValue } from '../types/mengaturDewasa.types';
 
 interface CustomTemplatePanelProps {
   draft: CustomCriteriaDraft;
+  fields: DewasaCriteriaField[];
+  valuesByField: Record<string, DewasaCriteriaValue[] | undefined>;
   onApplyDraft: (draft: CustomCriteriaDraft) => void;
 }
 
@@ -29,9 +29,16 @@ const secondaryBtn =
 const inputCls =
   'w-full h-11 px-4 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0f172a] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
 
-export function CustomTemplatePanel({ draft, onApplyDraft }: CustomTemplatePanelProps) {
+export function CustomTemplatePanel({ draft, fields, valuesByField, onApplyDraft }: CustomTemplatePanelProps) {
   const showAlert = useAlertStore((state) => state.showAlert);
-  const [templates, setTemplates] = useState<SavedCustomDewasaTemplate[]>(() => loadSavedTemplates());
+  const {
+    templates,
+    isAuthenticated,
+    isMutating,
+    save,
+    duplicate,
+    remove,
+  } = useUserDewasaTemplates({ fields, valuesByField });
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [dialogMode, setDialogMode] = useState<{ kind: 'create' } | { kind: 'edit'; template: SavedCustomDewasaTemplate } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SavedCustomDewasaTemplate | null>(null);
@@ -71,19 +78,18 @@ export function CustomTemplatePanel({ draft, onApplyDraft }: CustomTemplatePanel
     showAlert(`Template "${template.name}" diterapkan ke editor.`);
   }
 
-  function handleSaveSubmit(event: FormEvent) {
+  async function handleSaveSubmit(event: FormEvent) {
     event.preventDefault();
     setFormError('');
     try {
       const targetId = dialogMode?.kind === 'edit' ? dialogMode.template.id : undefined;
-      const result = saveTemplate({
+      const saved = await save({
         id: targetId,
         name: nameInput,
         description: descInput,
         draft,
       });
-      setTemplates(result.templates);
-      setActiveTemplateId(result.template.id);
+      setActiveTemplateId(saved.id);
       setDialogMode(null);
       showAlert(targetId ? 'Template kriteria berhasil diperbarui.' : 'Template kriteria berhasil disimpan.');
     } catch (cause) {
@@ -91,41 +97,42 @@ export function CustomTemplatePanel({ draft, onApplyDraft }: CustomTemplatePanel
     }
   }
 
-  function handleQuickUpdateActive() {
+  async function handleQuickUpdateActive() {
     if (!activeTemplate) return;
     try {
-      const result = saveTemplate({
+      await save({
         id: activeTemplate.id,
         name: activeTemplate.name,
         description: activeTemplate.description,
         draft,
       });
-      setTemplates(result.templates);
       showAlert(`Perubahan pada "${activeTemplate.name}" tersimpan.`);
     } catch (cause) {
       showAlert(cause instanceof Error ? cause.message : 'Gagal menyimpan perubahan template.');
     }
   }
 
-  function handleDuplicate(template: SavedCustomDewasaTemplate) {
+  async function handleDuplicate(template: SavedCustomDewasaTemplate) {
     try {
-      const result = duplicateTemplate(template.id);
-      setTemplates(result.templates);
-      showAlert(`Template "${result.template.name}" berhasil dibuat.`);
+      const copy = await duplicate(template.id);
+      showAlert(`Template "${copy.name}" berhasil dibuat.`);
     } catch (cause) {
       showAlert(cause instanceof Error ? cause.message : 'Gagal menduplikat template.');
     }
   }
 
-  function handleConfirmDelete() {
+  async function handleConfirmDelete() {
     if (!deleteTarget) return;
-    const next = deleteTemplate(deleteTarget.id);
-    setTemplates(next);
-    if (activeTemplateId === deleteTarget.id) {
-      setActiveTemplateId(null);
+    try {
+      await remove(deleteTarget.id);
+      if (activeTemplateId === deleteTarget.id) {
+        setActiveTemplateId(null);
+      }
+      showAlert(`Template "${deleteTarget.name}" dihapus.`);
+      setDeleteTarget(null);
+    } catch (cause) {
+      showAlert(cause instanceof Error ? cause.message : 'Gagal menghapus template.');
     }
-    showAlert(`Template "${deleteTarget.name}" dihapus.`);
-    setDeleteTarget(null);
   }
 
   return (
@@ -150,18 +157,20 @@ export function CustomTemplatePanel({ draft, onApplyDraft }: CustomTemplatePanel
             )}
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Simpan kombinasi kriteria pilihan Anda di browser ini agar bisa langsung diterapkan kembali kapan saja.
+            {isAuthenticated
+              ? 'Simpan kombinasi kriteria pilihan Anda agar tersinkron ke akun Anda dan bisa dipakai kembali di web maupun aplikasi.'
+              : 'Simpan kombinasi kriteria pilihan Anda di browser ini agar bisa langsung diterapkan kembali kapan saja.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {activeTemplate && isDirty && (
-            <button type="button" onClick={handleQuickUpdateActive} className={secondaryBtn}>
+            <button type="button" disabled={isMutating} onClick={() => void handleQuickUpdateActive()} className={secondaryBtn}>
               <Save size={14} aria-hidden="true" />
               Simpan Perubahan
             </button>
           )}
-          <button type="button" onClick={openCreateDialog} className={primaryBtn}>
+          <button type="button" disabled={isMutating} onClick={openCreateDialog} className={primaryBtn}>
             <Plus size={14} aria-hidden="true" />
             Simpan sebagai Template
           </button>
@@ -227,7 +236,8 @@ export function CustomTemplatePanel({ draft, onApplyDraft }: CustomTemplatePanel
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDuplicate(template)}
+                    disabled={isMutating}
+                    onClick={() => void handleDuplicate(template)}
                     title="Duplikat template"
                     className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
@@ -263,7 +273,7 @@ export function CustomTemplatePanel({ draft, onApplyDraft }: CustomTemplatePanel
               <button type="button" onClick={() => setDialogMode(null)} className={secondaryBtn}>
                 Batal
               </button>
-              <button type="submit" form="custom-template-form" className={primaryBtn}>
+              <button type="submit" form="custom-template-form" disabled={isMutating} className={primaryBtn}>
                 <Save size={14} aria-hidden="true" />
                 {dialogMode.kind === 'edit' ? 'Simpan Perubahan' : 'Simpan Template'}
               </button>
@@ -322,7 +332,11 @@ export function CustomTemplatePanel({ draft, onApplyDraft }: CustomTemplatePanel
         <AppDialog
           eyebrow="Konfirmasi Hapus"
           title="Hapus Template Kriteria?"
-          description={`Template "${deleteTarget.name}" akan dihapus dari penyimpanan lokal browser ini.`}
+          description={
+            isAuthenticated
+              ? `Template "${deleteTarget.name}" akan dihapus dari akun Anda.`
+              : `Template "${deleteTarget.name}" akan dihapus dari penyimpanan lokal browser ini.`
+          }
           onClose={() => setDeleteTarget(null)}
           footer={
             <>
@@ -331,7 +345,8 @@ export function CustomTemplatePanel({ draft, onApplyDraft }: CustomTemplatePanel
               </button>
               <button
                 type="button"
-                onClick={handleConfirmDelete}
+                disabled={isMutating}
+                onClick={() => void handleConfirmDelete()}
                 className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-rose-700 px-4 text-xs font-bold text-white hover:bg-rose-800 cursor-pointer"
               >
                 <Trash2 size={14} aria-hidden="true" />
@@ -341,7 +356,9 @@ export function CustomTemplatePanel({ draft, onApplyDraft }: CustomTemplatePanel
           }
         >
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Tindakan ini hanya menghapus template lokal dan tidak memengaruhi pencarian yang sedang terbuka di editor.
+            {isAuthenticated
+              ? 'Tindakan ini menghapus template dari akun Anda dan tidak memengaruhi pencarian yang sedang terbuka di editor.'
+              : 'Tindakan ini hanya menghapus template lokal dan tidak memengaruhi pencarian yang sedang terbuka di editor.'}
           </p>
         </AppDialog>
       )}

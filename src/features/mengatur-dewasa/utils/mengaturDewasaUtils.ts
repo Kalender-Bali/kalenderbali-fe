@@ -24,13 +24,15 @@ export function createCriteriaGroup(initialField = '', initialValue = ''): Crite
   return { id: `group-${++nextDraftId}`, items: [createCriteriaItem(initialField, initialValue)] };
 }
 
+export const MAX_CUSTOM_GROUPS_PER_SECTION = 50;
+
 // Batasi dan bentuk ulang draft setelah login; semua nilai tetap divalidasi lagi terhadap API.
 export function restoreCustomDraft(value: unknown): CustomCriteriaDraft | null {
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Record<string, unknown>;
   let count = 0;
   function readGroups(raw: unknown): CriteriaDraftGroup[] | null {
-    if (!Array.isArray(raw) || raw.length > 20) return null;
+    if (!Array.isArray(raw) || raw.length > MAX_CUSTOM_GROUPS_PER_SECTION) return null;
     const groups: CriteriaDraftGroup[] = [];
     for (const group of raw) {
       if (!group || typeof group !== 'object' || !Array.isArray(group.items) || group.items.length < 1 || group.items.length > 20) return null;
@@ -57,7 +59,7 @@ export function buildCustomRules(
   const definitions = new Map(fields.map((field) => [field.field, field]));
   let count = 0;
   function readGroups(groups: CriteriaDraftGroup[]): DewasaCriterion[][] | null {
-    if (groups.length > 20) return null;
+    if (groups.length > MAX_CUSTOM_GROUPS_PER_SECTION) return null;
     const result: DewasaCriterion[][] = [];
     for (const group of groups) {
       if (!group.items.length || group.items.length > 20) return null;
@@ -101,6 +103,23 @@ export function buildCustomRules(
   const avoid = readGroups(draft.avoid);
   if (!recommended || !avoid) return { rules: null, error: 'Lengkapi setiap kriteria dengan pilihan yang tersedia, dan hindari duplikasi dalam satu kelompok.' };
   return { rules: { recommended_any: recommended.map((all) => ({ all })), avoid_any: avoid.map((all) => ({ all })) }, error: null };
+}
+
+export function rulesToCustomDraft(rules: DewasaCustomRules | undefined | null): CustomCriteriaDraft {
+  const mapGroup = (group: { all: DewasaCriterion[] }): CriteriaDraftGroup => ({
+    id: `group-${++nextDraftId}`,
+    items: group.all.map((criterion) => ({
+      id: `criteria-${++nextDraftId}`,
+      field: criterion.field,
+      value: 'value_id' in criterion && criterion.value_id !== undefined
+        ? String(criterion.value_id)
+        : String(criterion.value),
+    })),
+  });
+  return {
+    recommended: (rules?.recommended_any ?? []).filter((g) => g.all.length > 0).map(mapGroup),
+    avoid: (rules?.avoid_any ?? []).filter((g) => g.all.length > 0).map(mapGroup),
+  };
 }
 
 export function buildCustomSearchRequest(rules: DewasaCustomRules, month: number, year: number): MengaturDewasaSearchRequest | null {

@@ -222,6 +222,8 @@ export default function MengaturDewasaPage() {
           <div className="space-y-4">
             <CustomTemplatePanel
               draft={form.custom}
+              fields={fields.data ?? []}
+              valuesByField={valuesByField}
               onApplyDraft={(custom) => updateForm({ custom })}
             />
             <CustomCriteriaEditor

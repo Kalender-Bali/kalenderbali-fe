@@ -28,11 +28,28 @@ function defaultStorage(): StorageLike | undefined {
   }
 }
 
-function createTemplateId(): string {
+const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isValidTemplateUuid(value: string): boolean {
+  return UUID_V4_RE.test(value.trim());
+}
+
+export function createTemplateId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
-  return `tpl-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function sanitizeTemplate(raw: unknown): SavedCustomDewasaTemplate | null {
@@ -219,4 +236,22 @@ export function deleteTemplate(id: string, storage?: StorageLike): SavedCustomDe
   const next = current.filter((item) => item.id !== id);
   persistTemplates(next, storage);
   return next;
+}
+
+export function removeTemplatesByIds(ids: Iterable<string>, storage?: StorageLike): SavedCustomDewasaTemplate[] {
+  const removeSet = new Set(ids);
+  const current = loadSavedTemplates(storage);
+  const next = current.filter((item) => !removeSet.has(item.id));
+  persistTemplates(next, storage);
+  return next;
+}
+
+export function clearSavedTemplates(storage?: StorageLike): void {
+  const target = storage ?? defaultStorage();
+  if (!target) return;
+  try {
+    target.setItem(CUSTOM_TEMPLATES_STORAGE_KEY, '[]');
+  } catch {
+    // Abaikan jika penyimpanan browser tidak tersedia.
+  }
 }

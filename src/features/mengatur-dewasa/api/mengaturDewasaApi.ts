@@ -9,6 +9,9 @@ import type {
   DewasaSearchMeta,
   DewasaSearchResponse,
   MengaturDewasaSearchRequest,
+  UpsertUserDewasaTemplateRequest,
+  UserDewasaTemplateDTO,
+  UserDewasaTemplateSnapshot,
 } from '../types/mengaturDewasa.types';
 
 // Pertahankan metadata pencarian dan tolak envelope sukses tanpa data.
@@ -58,4 +61,30 @@ export async function searchMengaturDewasa(
     '/search/mengatur-dewasa', request, { signal },
   );
   return { data: requireData(response.data), meta: response.data.meta };
+}
+
+// CRUD & sync template kriteria pribadi milik akun yang sedang login.
+export async function fetchUserDewasaTemplates(signal?: AbortSignal): Promise<UserDewasaTemplateSnapshot> {
+  const response = await apiClient.get<DewasaApiEnvelope<UserDewasaTemplateSnapshot>>(
+    '/mengatur-dewasa/templates',
+    { signal },
+  );
+  return requireData(response.data);
+}
+
+export async function upsertUserDewasaTemplate(
+  uuid: string,
+  payload: UpsertUserDewasaTemplateRequest,
+  signal?: AbortSignal,
+): Promise<UserDewasaTemplateDTO> {
+  const response = await apiClient.put<DewasaApiEnvelope<UserDewasaTemplateDTO>>(
+    `/mengatur-dewasa/templates/${encodeURIComponent(uuid)}`,
+    payload,
+    { signal },
+  );
+  return requireData(response.data);
+}
+
+export async function deleteUserDewasaTemplate(uuid: string): Promise<void> {
+  await apiClient.delete(`/mengatur-dewasa/templates/${encodeURIComponent(uuid)}`);
 }

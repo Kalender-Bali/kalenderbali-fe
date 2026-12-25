@@ -22,7 +22,7 @@ const server = await createServer({
 });
 after(async () => server.close());
 
-const { buildCustomRules, buildCustomSearchRequest, readDewasaUrlContext, restoreCustomDraft, summarizeSearchCriteria } = await server.ssrLoadModule('/src/features/mengatur-dewasa/utils/mengaturDewasaUtils.ts');
+const { buildCustomRules, buildCustomSearchRequest, readDewasaUrlContext, restoreCustomDraft, rulesToCustomDraft, summarizeSearchCriteria } = await server.ssrLoadModule('/src/features/mengatur-dewasa/utils/mengaturDewasaUtils.ts');
 const { MengaturDewasaResults } = await server.ssrLoadModule('/src/features/mengatur-dewasa/components/MengaturDewasaResults.tsx');
 const { MengaturDewasaForm } = await server.ssrLoadModule('/src/features/mengatur-dewasa/components/MengaturDewasaForm.tsx');
 const { MengaturDewasaSummary } = await server.ssrLoadModule('/src/features/mengatur-dewasa/components/MengaturDewasaSummary.tsx');
@@ -106,7 +106,8 @@ test('draft login dipulihkan dengan validasi bentuk dan batas kelompok', () => {
   const restored = restoreCustomDraft(draft);
   assert.deepEqual(buildCustomRules(restored, fields, values).rules, buildCustomRules(draft, fields, values).rules);
   assert.equal(restoreCustomDraft({ recommended: [{ items: [] }], avoid: [] }), null);
-  assert.equal(restoreCustomDraft({ recommended: Array.from({ length: 21 }, () => ({ items: [item('1', 'neptu', '7')] })), avoid: [] }), null);
+  assert.ok(restoreCustomDraft({ recommended: Array.from({ length: 35 }, () => ({ items: [item('1', 'neptu', '7')] })), avoid: [] }));
+  assert.equal(restoreCustomDraft({ recommended: Array.from({ length: 51 }, () => ({ items: [item('1', 'neptu', '7')] })), avoid: [] }), null);
 });
 
 test('URL mempertahankan konteks yang valid tanpa membulatkan ID template', () => {
@@ -407,4 +408,30 @@ test('customTemplateStorage mendukung CRUD, duplikasi, sanitasi data korup, dan 
   }
   assert.equal(tplMod.loadSavedTemplates(cappedStorage).length, 50);
   assert.throws(() => tplMod.saveTemplate({ name: 'Template 51', draft }, cappedStorage), /Maksimal 50/);
+
+  // UUID v4 generator & removeTemplatesByIds
+  assert.equal(tplMod.isValidTemplateUuid(created.template.id), true);
+  assert.equal(tplMod.isValidTemplateUuid('bad-legacy-id'), false);
+  const generated = tplMod.createTemplateId();
+  assert.equal(tplMod.isValidTemplateUuid(generated), true);
+
+  const afterRemove = tplMod.removeTemplatesByIds([duplicated.template.id], storage);
+  assert.equal(afterRemove.some((item) => item.id === duplicated.template.id), false);
+  tplMod.clearSavedTemplates(storage);
+  assert.deepEqual(tplMod.loadSavedTemplates(storage), []);
+});
+
+test('rulesToCustomDraft memetakan DewasaCustomRules menjadi draft editor secara akurat', async () => {
+  const converted = rulesToCustomDraft({
+    recommended_any: [{ all: [{ field: 'ala_ayuning_dewasa', value_id: '900' }, { field: 'neptu', value: 12 }] }],
+    avoid_any: [{ all: [{ field: 'lunar_event', value: 'Tilem' }] }],
+  });
+  assert.equal(converted.recommended.length, 1);
+  assert.equal(converted.recommended[0].items[0].field, 'ala_ayuning_dewasa');
+  assert.equal(converted.recommended[0].items[0].value, '900');
+  assert.equal(converted.recommended[0].items[1].field, 'neptu');
+  assert.equal(converted.recommended[0].items[1].value, '12');
+  assert.equal(converted.avoid.length, 1);
+  assert.equal(converted.avoid[0].items[0].field, 'lunar_event');
+  assert.equal(converted.avoid[0].items[0].value, 'Tilem');
 });

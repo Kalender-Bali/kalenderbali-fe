@@ -142,3 +142,31 @@ export interface DewasaApiEnvelope<T, Meta extends DewasaMeta = DewasaMeta> {
   meta: Meta;
   error: { code: string; message: string } | null;
 }
+
+export interface UserDewasaTemplateCriteria {
+  dicari: { id?: number; label: string; conditions: { parameter: string; value: string }[] }[];
+  dihindari: { id?: number; label: string; conditions: { parameter: string; value: string }[] }[];
+}
+
+export interface UserDewasaTemplateDTO {
+  uuid: string;
+  name: string;
+  description: string;
+  criteria: UserDewasaTemplateCriteria;
+  evaluation_criteria?: DewasaCustomRules;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UserDewasaTemplateSnapshot {
+  templates: UserDewasaTemplateDTO[];
+  deleted_uuids: string[];
+  max_templates: number;
+}
+
+export interface UpsertUserDewasaTemplateRequest {
+  name: string;
+  description: string;
+  rules: DewasaCustomRules;
+  updated_at?: string;
+}

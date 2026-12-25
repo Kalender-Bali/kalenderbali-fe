@@ -123,7 +123,7 @@ export function CustomCriteriaEditor({ compact = false, draft, fields, options, 
             type="button"
             className={`${primaryButton} ${compact ? 'w-full' : ''}`}
             aria-label={`Tambah kelompok ${key === 'recommended' ? 'mendukung' : 'dihindari'}`}
-            disabled={draft[key].length >= 20 || total >= 100}
+            disabled={draft[key].length >= 50 || total >= 100}
             onClick={() => {
               const defaultField = fields.find((f) => f.field === 'ekawara')?.field ?? fields[0]?.field ?? 'ekawara';
               const luangId = options['ekawara']?.data?.find((v) => v.name.trim().toLowerCase() === 'luang')?.id ?? '';
