@@ -90,14 +90,17 @@ export interface PuraBackendItem {
   /** Elemen penanggalan piodalan jika berbasis Sasih */
   sasih?: string | null;
   purnama_tilem?: string | null;
+  additional_observances?: PuraObservanceRule[];
 
   created_at?: string;
   updated_at?: string;
 }
 
-export type PuraObservanceItem = Pick<PuraBackendItem,
-  'id' | 'name' | 'type' | 'benchmark' | 'wuku' | 'saptawara' | 'pancawara' | 'sasih' | 'purnama_tilem'
+export type PuraObservanceRule = Pick<PuraBackendItem,
+  'benchmark' | 'wuku' | 'saptawara' | 'pancawara' | 'sasih' | 'purnama_tilem'
 >;
+
+export type PuraObservanceItem = Pick<PuraBackendItem, 'id' | 'name' | 'type' | 'additional_observances'> & PuraObservanceRule;
 
 // ==============================================================================
 // 3. RANGKAIAN UPACARA / ACARA PIODALAN (KONTRIBUSI KONTRIBUTOR)
@@ -358,6 +361,7 @@ export interface BackendPiodalanPuraDetail {
   provinsi: string;
   latitude?: number;
   longitude?: number;
+  observance?: PuraObservanceRule;
   pelaksanaan_aktual?: BackendPiodalanActual;
 }
 

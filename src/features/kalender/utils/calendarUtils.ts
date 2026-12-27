@@ -1,5 +1,5 @@
 import type { CalendarGridDay, KalenderHarian, PiodalanTerdekatItem } from '../types/kalender.types';
-import type { PuraObservanceItem } from '@/features/piodalan/types/piodalan.types';
+import type { PuraObservanceItem, PuraObservanceRule } from '@/features/piodalan/types/piodalan.types';
 import { useAlertStore } from '@/stores/useAlertStore';
 
 /**
@@ -552,9 +552,7 @@ export function matchPurasForDay<T extends PuraObservanceItem>(
   const dSasih = normalizeCalendarString(day.sasih?.nama_sasih);
   const dPT = normalizeCalendarString(day.pengalantaka?.purnama_tilem);
 
-  const matched: T[] = [];
-
-  for (const p of purasList) {
+  const matches = (p: PuraObservanceRule) => {
     const bench = (p.benchmark || '').toLowerCase();
 
     // 1. Berbasis Pawukon (siklus 210 hari)
@@ -565,8 +563,7 @@ export function matchPurasForDay<T extends PuraObservanceItem>(
       const pSapta = normalizeCalendarString(p.saptawara);
       const pPanca = normalizeCalendarString(p.pancawara);
       if ((!pWuku || pWuku === dWuku) && (!pSapta || pSapta === dSapta) && (!pPanca || pPanca === dPanca)) {
-        matched.push(p);
-        continue;
+        return true;
       }
     }
 
@@ -575,8 +572,25 @@ export function matchPurasForDay<T extends PuraObservanceItem>(
       const pSasih = normalizeCalendarString(p.sasih);
       const pPT = normalizeCalendarString(p.purnama_tilem);
       if ((!pSasih || pSasih === dSasih) && (!pPT || pPT === dPT)) {
-        matched.push(p);
+        return true;
       }
+    }
+    return false;
+  };
+
+  const matched: T[] = [];
+  for (const pura of purasList) {
+    if (matches(pura)) {
+      matched.push(pura);
+      continue;
+    }
+    const rule = pura.additional_observances?.find(matches);
+    if (rule) {
+      matched.push({
+        ...pura, benchmark: rule.benchmark,
+        wuku: rule.wuku, saptawara: rule.saptawara, pancawara: rule.pancawara,
+        sasih: rule.sasih, purnama_tilem: rule.purnama_tilem,
+      });
     }
   }
 

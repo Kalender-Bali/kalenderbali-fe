@@ -18,6 +18,7 @@ const {useDashboardData}=await server.ssrLoadModule('/src/features/dashboard/hoo
 const {default: DashboardPage}=await server.ssrLoadModule('/src/features/dashboard/pages/DashboardPage.tsx');
 const {extractTopUpcomingPiodalan}=await server.ssrLoadModule('/src/features/dashboard/utils/dashboardUtils.ts');
 const {fetchPuraObservances}=await server.ssrLoadModule('/src/features/piodalan/api/piodalanApi.ts');
+const {usePiodalanSearch}=await server.ssrLoadModule('/src/features/piodalan/hooks/usePiodalan.ts');
 const {RamalanSifatForm}=await server.ssrLoadModule('/src/features/ramalan-sifat/components/RamalanSifatForm.tsx');
 
 test('pengingat kalender memasang alarm H-1 17.00 dan hari H 06.00 WITA',()=>{
@@ -53,6 +54,20 @@ test('agenda dashboard memakai matcher bersama untuk aturan parsial dan alias',(
   assert.deepEqual(agenda[0].topTemples.sort(),['Pura Sasih','Pura parsial']);
 });
 
+test('patokan tambahan piodalan dipakai dan satu pura muncul sekali per hari', () => {
+  const pura = {
+    id: 311, name: 'Pura Pengubengan', benchmark: 'Sasih', sasih: 'Kasa', purnama_tilem: 'Purnama',
+    additional_observances: [{ benchmark: 'Pawukon', wuku: 'Landep', saptawara: 'Buda', pancawara: 'Paing' }],
+  };
+  const pawukonOnly = { ...day, sasih: { ...day.sasih, nama_sasih: 'Kadasa' } };
+  const both = { ...day, sasih: { ...day.sasih, nama_sasih: 'Kasa' } };
+  const matches = matchPurasForDay(pawukonOnly, [pura]);
+  assert.deepEqual(matches.map(({ id, benchmark, wuku, sasih }) => ({ id, benchmark, wuku, sasih })),
+    [{ id: 311, benchmark: 'Pawukon', wuku: 'Landep', sasih: undefined }]);
+  assert.deepEqual(matchPurasForDay(both, [pura]).map(({ id, benchmark }) => ({ id, benchmark })),
+    [{ id: 311, benchmark: 'Sasih' }]);
+});
+
 test('versi aturan menghindari cache browser lama tanpa mengubah body POST',async(t)=>{
   let observed;
   const previousAdapter = apiClient.defaults.adapter;
@@ -67,6 +82,34 @@ test('versi aturan menghindari cache browser lama tanpa mengubah body POST',asyn
 });
 
 function client(){return new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0,staleTime:Infinity}}});}
+
+test('hasil pencarian dan cadangan menampilkan patokan yang cocok untuk Pengubengan', (t) => {
+  const qc = client();
+  t.after(() => qc.clear());
+  const tanggal = '2026-03-18';
+  const observance = { benchmark: 'Pawukon', wuku: 'Klawu', saptawara: 'Buda', pancawara: 'Wage' };
+  const pura = { id: 311, name: 'Pura Pengubengan', benchmark: 'Sasih', sasih: 'kasa', purnama_tilem: 'purnama', additional_observances: [observance] };
+  qc.setQueryData(['piodalan', 'puras', 'all'], [pura]);
+  qc.setQueryData(['kalender', 2026], [{ ...day, tanggal, wewaran: { wuku: { nama: 'Klawu' }, saptawara: { nama: 'Buda' }, pancawara: { nama: 'Wage' } } }]);
+  const filter = { tab: 'pura', namaPura: pura.name, tahun: 2026 };
+  let result;
+  function Search() {
+    result = usePiodalanSearch(filter);
+    return null;
+  }
+  const renderSearch = () => renderToStaticMarkup(React.createElement(QueryClientProvider, { client: qc }, React.createElement(Search)));
+
+  renderSearch();
+  assert.equal(result.dayGroups[0].puras[0].benchmark, 'Pawukon');
+
+  qc.setQueryData(['piodalan', 'search', { mode: 'pura', q: pura.name, pura_id: 311, tahun: 2026 }], {
+    schedules: [{ tanggal, wewaran: 'Buda Wage Klawu', sasih: 'Tilem Kasanga', puras: [{ id: '311', nama: pura.name, observance }] }],
+  });
+  renderSearch();
+  assert.equal(result.dayGroups[0].puras[0].benchmark, 'Pawukon');
+  assert.equal(result.dayGroups[0].puras[0].sasih, null);
+  assert.equal(result.scheduleList[0].rawPura.wuku, 'Klawu');
+});
 
 test('daftar pura ringan menghasilkan empat tanggal piodalan dashboard hingga tahun berikutnya', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-29T04:00:00Z') });

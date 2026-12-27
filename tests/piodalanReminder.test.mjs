@@ -221,6 +221,14 @@ test('dasar Sasih untuk perulangan berasal dari profil pura aktual', async () =>
   assert.equal(candidate.repeatLabel, 'Setiap piodalan berikutnya');
 });
 
+test('pengingat pura dengan dua patokan memakai patokan pada tanggal terpilih', async () => {
+  const schedule = day();
+  schedule.puras[0].observance = { benchmark: 'Pawukon', saptawara: 'Buda', pancawara: 'Wage', wuku: 'Klawu' };
+  stubSource({ ...profile, benchmark: 'Sasih', sasih: 'kasa', purnama_tilem: 'purnama' }, [schedule]);
+  const candidate = await fetchPiodalanResultCandidate(group, '21', '2099-01-01');
+  assert.deepEqual(candidate.condition, { basis: 'pawukon', saptawara: 'Buda', pancawara: 'Wage', wuku: 'Klawu' });
+});
+
 test('pura di luar hasil dan tanggal lampau ditolak tanpa request', async () => {
   const calls = stubSource();
   assert.equal(await fetchPiodalanResultCandidate(group, '999', '2099-01-01'), null);

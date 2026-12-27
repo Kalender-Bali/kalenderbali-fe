@@ -1,6 +1,6 @@
 import type { OtonanResponseData, OtonanSearchParams } from '@/features/otonan/types/otonan.types';
 import type { HariRayaSearchResponse } from '@/features/hari-raya/types/hariRaya.types';
-import type { BackendPiodalanSearchResult, PiodalanSearchParams, PuraBackendItem } from '@/features/piodalan/types/piodalan.types';
+import type { BackendPiodalanSearchResult, PiodalanSearchParams, PuraBackendItem, PuraObservanceRule } from '@/features/piodalan/types/piodalan.types';
 import type { DewasaCriteriaSummary, DewasaSearchResponse, MengaturDewasaSearchRequest } from '@/features/mengatur-dewasa/types/mengaturDewasa.types';
 import type { PengingatCandidate, PengingatCondition } from '../types/pengingat.types';
 import { getConditionLabel } from './pengingatUtils';
@@ -28,19 +28,30 @@ export function hariRayaCandidates(request: { nama: string; year: number }, resp
   }));
 }
 
+function piodalanCondition(rule: PuraObservanceRule): PengingatCondition | null {
+  const benchmark = rule.benchmark?.toLowerCase();
+  if (benchmark === 'pawukon' && rule.saptawara && rule.pancawara && rule.wuku) {
+    return { basis: 'pawukon', saptawara: rule.saptawara, pancawara: rule.pancawara, wuku: rule.wuku };
+  }
+  const phase = rule.purnama_tilem?.toLowerCase();
+  if (benchmark === 'sasih' && rule.sasih && (phase === 'purnama' || phase === 'tilem')) {
+    return { basis: 'sasih', sasih: rule.sasih, phase: phase === 'purnama' ? 'Purnama' : 'Tilem' };
+  }
+  return null;
+}
+
 export function piodalanCandidates(request: PiodalanSearchParams, response: BackendPiodalanSearchResult, selectedPura: PuraBackendItem, today: string): PengingatCandidate[] {
-  const condition: PengingatCondition | null = selectedPura.benchmark?.toLowerCase() === 'pawukon' && selectedPura.saptawara && selectedPura.pancawara && selectedPura.wuku
-    ? { basis: 'pawukon', saptawara: selectedPura.saptawara, pancawara: selectedPura.pancawara, wuku: selectedPura.wuku }
-    : selectedPura.benchmark?.toLowerCase() === 'sasih' && selectedPura.sasih && ['Purnama', 'Tilem'].includes(selectedPura.purnama_tilem ?? '')
-      ? { basis: 'sasih', sasih: selectedPura.sasih, phase: selectedPura.purnama_tilem as 'Purnama' | 'Tilem' } : null;
-  return response.schedules.filter(day => day.tanggal >= today).flatMap(day => day.puras.filter(pura => String(pura.id) === String(selectedPura.id)).map(pura => ({
-    key: `${pura.id}:${day.tanggal}`, kind: 'piodalan' as const, title: pura.nama,
-    nextDate: day.tanggal, eventTime: '',
-    description: `${day.wewaran} · ${day.sasih}${pura.pelaksanaan_aktual ? ' · Ada catatan pelaksanaan pengelola' : ' · Berdasarkan kalender pura'}`,
-    condition: condition ?? { basis: 'tanggal' as const, date: day.tanggal }, origin: 'fitur' as const,
-    sourceLabel: pura.nama, repeatLabel: condition ? 'Setiap piodalan berikutnya' : null,
-    source: { feature: 'piodalan' as const, request, result: day, pura },
-  })));
+  return response.schedules.filter(day => day.tanggal >= today).flatMap(day => day.puras.filter(pura => String(pura.id) === String(selectedPura.id)).map((pura): PengingatCandidate => {
+    const condition = piodalanCondition(pura.observance ?? selectedPura);
+    return {
+      key: `${pura.id}:${day.tanggal}`, kind: 'piodalan', title: pura.nama,
+      nextDate: day.tanggal, eventTime: '',
+      description: `${day.wewaran} · ${day.sasih}${pura.pelaksanaan_aktual ? ' · Ada catatan pelaksanaan pengelola' : ' · Berdasarkan kalender pura'}`,
+      condition: condition ?? { basis: 'tanggal', date: day.tanggal }, origin: 'fitur',
+      sourceLabel: pura.nama, repeatLabel: condition ? 'Setiap piodalan berikutnya' : null,
+      source: { feature: 'piodalan', request, result: day, pura },
+    };
+  }));
 }
 
 export function privatePiodalanCandidates(condition: PengingatCondition, dates: string[], today: string): PengingatCandidate[] {

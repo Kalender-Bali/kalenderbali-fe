@@ -243,8 +243,26 @@ export function usePiodalanSearch(
             }
           }
 
-          const penanggalanText = day.wewaran || day.sasih || 'Piodalan Pura';
-          const cycleText = day.wewaran ? 'Pawukon 210 hari' : day.sasih || 'Penanggalan Sasih';
+          const rule = pura.observance ?? cachedPura;
+          const benchmark = rule?.benchmark || (day.wewaran ? 'Pawukon' : 'Sasih');
+          const fields = {
+            benchmark,
+            wuku: rule?.wuku || null,
+            saptawara: rule?.saptawara || null,
+            pancawara: rule?.pancawara || null,
+            sasih: rule?.sasih || null,
+            purnama_tilem: rule?.purnama_tilem || null,
+          };
+          const rawPura = {
+            ...(cachedPura ?? {
+              id: puraIdNum, name: pura.nama, type: pura.tipe, status: 'active',
+              address: pura.alamat, city: pura.kabupaten, province: pura.provinsi, phone: contactPhone,
+            }),
+            ...fields,
+          };
+          const isSasih = benchmark.toLowerCase() === 'sasih';
+          const penanggalanText = (isSasih ? day.sasih : day.wewaran) || 'Piodalan Pura';
+          const cycleText = isSasih ? 'Penanggalan Sasih' : 'Pawukon 210 hari';
 
           // 1. Bentuk item pura untuk Level 2 (Daftar Pura pada hari ini)
           dayPuras.push({
@@ -258,23 +276,9 @@ export function usePiodalanSearch(
             location_url: cachedPura?.location_url || null,
             latitude: pura.latitude ?? cachedPura?.latitude ?? null,
             longitude: pura.longitude ?? cachedPura?.longitude ?? null,
-            benchmark: cachedPura?.benchmark || (day.wewaran ? 'Pawukon' : 'Sasih'),
-            wuku: cachedPura?.wuku || null,
-            saptawara: cachedPura?.saptawara || null,
-            pancawara: cachedPura?.pancawara || null,
-            sasih: cachedPura?.sasih || null,
-            purnama_tilem: cachedPura?.purnama_tilem || null,
+            ...fields,
             pelaksanaan_aktual: pura.pelaksanaan_aktual || null,
-            rawPura: cachedPura || {
-              id: puraIdNum,
-              name: pura.nama,
-              type: pura.tipe,
-              status: 'active',
-              address: pura.alamat,
-              city: pura.kabupaten,
-              province: pura.provinsi,
-              phone: contactPhone,
-            },
+            rawPura,
           });
 
           // 2. Bentuk item flat untuk widget samping & backward-compatibility
@@ -294,16 +298,7 @@ export function usePiodalanSearch(
             timeString: timeStr,
             mapUrl: cachedPura?.location_url || null,
             phone: contactPhone,
-            rawPura: cachedPura || {
-              id: puraIdNum,
-              name: pura.nama,
-              type: pura.tipe,
-              status: 'active',
-              address: pura.alamat,
-              city: pura.kabupaten,
-              province: pura.provinsi,
-              phone: contactPhone,
-            },
+            rawPura,
           });
           itemCounter++;
         }
