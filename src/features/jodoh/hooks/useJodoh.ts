@@ -1,12 +1,16 @@
 import { useCallback } from 'react';
 import { usePrivateSearchParams } from '@/lib/usePrivateSearchParams';
 import { useReadQuery } from '@/lib/useReadQuery';
+import { getTodayWITA, isOperationalISODate } from '@/features/kalender/utils/calendarUtils';
 import { searchJodoh } from '../api/jodohApi';
 import type { JodohData, JodohFormData } from '../types/jodoh.types';
 
 const PRIVATE_KEYS = ['nama_diri', 'tgl_diri', 'nama_pasangan', 'tgl_pasangan'] as const;
-const DATE_ISO_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const EMPTY_INPUT = { nama_diri: '', tgl_diri: '', nama_pasangan: '', tgl_pasangan: '' };
+
+function isValidBirthDate(dateStr: string): boolean {
+  return isOperationalISODate(dateStr) && dateStr <= getTodayWITA();
+}
 
 function readLegacyInput(params: URLSearchParams) {
   return {
@@ -20,7 +24,7 @@ function readLegacyInput(params: URLSearchParams) {
 export function useJodoh() {
   const [input, setInput] = usePrivateSearchParams(PRIVATE_KEYS, readLegacyInput);
   const { nama_diri, tgl_diri, nama_pasangan, tgl_pasangan } = input;
-  const isSearchValid = DATE_ISO_REGEX.test(tgl_diri) && DATE_ISO_REGEX.test(tgl_pasangan);
+  const isSearchValid = isValidBirthDate(tgl_diri) && isValidBirthDate(tgl_pasangan);
 
   const { data, isLoading, isFetching, isError, error, refetch } = useReadQuery<JodohData, Error>({
     queryKey: ['jodoh', nama_diri, tgl_diri, nama_pasangan, tgl_pasangan],

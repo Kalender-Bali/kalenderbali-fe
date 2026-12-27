@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download } from 'lucide-react';
+import { FileDown } from 'lucide-react';
 
 /**
  * ============================================================================
@@ -7,17 +7,17 @@ import { Download } from 'lucide-react';
  * ============================================================================
  * Komponen header utama halaman Kalender Bali:
  *  - Sisi Kiri: Judul besar dan deskripsi halaman.
- *  - Sisi Kanan: Tombol unduh file kalender iCal (.ics).
+ *  - Sisi Kanan: Tombol unduh jadwal Kalender Bali dalam format PDF (.pdf).
  * ============================================================================
  */
 
 interface CalendarHeaderProps {
-  onDownloadICS: () => void;
+  onDownloadPDF: () => void;
   isLoading?: boolean;
 }
 
 export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
-  onDownloadICS,
+  onDownloadPDF,
   isLoading = false,
 }) => {
   return (
@@ -47,16 +47,16 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
 
       {/* 2. Tombol Aksi di Sudut Kanan */}
       <div className="flex items-center gap-3 shrink-0">
-        {/* Tombol Unduh Berkas .ics Kalender (Standar Primary Button AGENTS.md Bab 4.4) */}
+        {/* Tombol Unduh Berkas PDF Kalender (Standar Primary Button AGENTS.md Bab 4.4) */}
         <button
           type="button"
-          onClick={onDownloadICS}
+          onClick={onDownloadPDF}
           disabled={isLoading}
           className="h-11 px-5 rounded-xl bg-[#0e9f90] hover:bg-[#0c8a7d] active:bg-[#0a756a] disabled:opacity-50 text-white font-bold text-xs sm:text-sm shadow-xs transition-all active:scale-98 cursor-pointer inline-flex items-center justify-center gap-2 [touch-action:manipulation]"
-          title="Unduh jadwal hari raya bulan ini ke format iCal (.ics)"
+          title="Unduh jadwal hari raya Kalender Bali ke format PDF (.pdf)"
         >
-          <Download className={`w-4 h-4 ${isLoading ? 'animate-bounce' : ''}`} />
-          <span>Unduh .ics</span>
+          <FileDown className={`w-4 h-4 ${isLoading ? 'animate-bounce' : ''}`} />
+          <span>Unduh PDF</span>
         </button>
       </div>
     </div>

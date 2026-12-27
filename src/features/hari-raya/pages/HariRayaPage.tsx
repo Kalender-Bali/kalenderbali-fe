@@ -8,6 +8,11 @@ import type {
 } from '../types/hariRaya.types';
 import { useHariRayaData } from '../hooks/useHariRaya';
 import {
+  isOperationalYear,
+  MAX_OPERATIONAL_YEAR,
+  MIN_OPERATIONAL_YEAR,
+} from '@/features/kalender/utils/calendarUtils';
+import {
   getTodayWITA,
   NAMA_BULAN_INDO,
 } from '../utils/hariRayaUtils';
@@ -51,11 +56,14 @@ export default function HariRayaPage() {
   // -------------------------------------------------------------------------
   // 1. REKONSTRUKSI STATE DARI URL SEARCH PARAMS (URL-AS-STATE)
   // -------------------------------------------------------------------------
-  const activeYear = useMemo(() => {
-    const raw = searchParams.get('year');
-    const parsed = raw ? parseInt(raw, 10) : defaultYear;
-    return isNaN(parsed) || parsed < 1800 || parsed > 2200 ? defaultYear : parsed;
-  }, [searchParams, defaultYear]);
+  const rawYearParam = searchParams.get('year');
+  const trimmedYearParam = rawYearParam?.trim() ?? '';
+  const hasExplicitYear = rawYearParam !== null && trimmedYearParam !== '';
+  const parsedExplicitYear = hasExplicitYear && /^\d+$/.test(trimmedYearParam)
+    ? Number(trimmedYearParam)
+    : Number.NaN;
+  const isInvalidYearParam = hasExplicitYear && !isOperationalYear(parsedExplicitYear);
+  const activeYear = hasExplicitYear ? (isInvalidYearParam ? defaultYear : parsedExplicitYear) : defaultYear;
 
   const activeMonth = useMemo(() => {
     const raw = searchParams.get('month');
@@ -123,7 +131,7 @@ export default function HariRayaPage() {
     isError,
     error,
     refetch,
-  } = useHariRayaData(activeYear, activeMonth);
+  } = useHariRayaData(activeYear, activeMonth, !isInvalidYearParam);
 
   // Status apakah pengguna sedang berada dalam mode pencarian spesifik
   const isSearchMode = Boolean(activeHolidayName);
@@ -246,9 +254,42 @@ export default function HariRayaPage() {
       )}
 
       {/* =================================================================== */}
+      {/* 2B. PENANGANAN PARAMETER TAHUN URL DI LUAR RENTANG 1900–2100        */}
+      {/* =================================================================== */}
+      {isInvalidYearParam && (
+        <div role="alert" className="bg-white rounded-2xl border border-rose-200/90 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 animate-in fade-in">
+          <div className="flex items-start gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="text-sm sm:text-base font-bold text-[#0f172a]">
+                Tahun Pencarian Tidak Valid
+              </h4>
+              <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+                Parameter tahun harus berada di antara {MIN_OPERATIONAL_YEAR} hingga {MAX_OPERATIONAL_YEAR}.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const nextParams = new URLSearchParams(searchParams);
+              nextParams.set('year', String(defaultYear));
+              setSearchParams(nextParams, { replace: true });
+            }}
+            className="h-10 px-4 rounded-xl bg-[#0e9f90] hover:bg-[#0c8a7d] text-white font-bold text-xs sm:text-sm transition-all cursor-pointer inline-flex items-center justify-center gap-2 shrink-0 [touch-action:manipulation]"
+          >
+            <span>Gunakan Tahun {defaultYear}</span>
+          </button>
+        </div>
+      )}
+
+      {/* =================================================================== */}
       {/* 3. PENANGANAN KESALAHAN JARINGAN (ERROR STATE)                      */}
       {/* =================================================================== */}
-      {isError && (
+      {!isInvalidYearParam && isError && (
         <div className="bg-white rounded-2xl border border-rose-200/90 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 animate-in fade-in">
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center shrink-0">
@@ -278,7 +319,7 @@ export default function HariRayaPage() {
       {/* =================================================================== */}
       {/* 4. SKELETON SCREEN LOADING (ZERO CLS: 2 KOLOM IDENTIK)              */}
       {/* =================================================================== */}
-      {isLoading && (
+      {!isInvalidYearParam && isLoading && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full animate-pulse">
           {/* Skeleton Kolom Kiri */}
           <div className="lg:col-span-8 space-y-4">
@@ -317,7 +358,7 @@ export default function HariRayaPage() {
       {/* =================================================================== */}
       {/* 5. TATA LETAK UTAMA: MODE PENCARIAN SPESIFIK VS MODE UMUM           */}
       {/* =================================================================== */}
-      {!isLoading && (
+      {!isInvalidYearParam && !isLoading && (
         isSearchMode ? (
           <HariRayaSearchResults
             holidayName={activeHolidayName}

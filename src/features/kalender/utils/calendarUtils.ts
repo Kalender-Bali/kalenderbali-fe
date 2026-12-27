@@ -141,6 +141,16 @@ export function getIndoDayName(dateString: string): string {
   return NAMA_HARI_INDO[date.getUTCDay()];
 }
 
+export const MIN_OPERATIONAL_YEAR = 1900;
+export const MAX_OPERATIONAL_YEAR = 2100;
+export const MIN_OPERATIONAL_DATE = '1900-01-01';
+export const MAX_OPERATIONAL_DATE = '2100-12-31';
+
+/** Memeriksa apakah tahun berada dalam rentang operasional kalender 1900–2100 inklusif. */
+export function isOperationalYear(year: number): boolean {
+  return Number.isInteger(year) && year >= MIN_OPERATIONAL_YEAR && year <= MAX_OPERATIONAL_YEAR;
+}
+
 /** Memvalidasi tanggal sipil Gregorian tanpa membiarkan Date menggulirkan hari. */
 export function isValidISODate(dateString: string): boolean {
   if (dateString.length !== 10 || !/^\d{4}-\d{2}-\d{2}$/.test(dateString)) return false;
@@ -150,6 +160,11 @@ export function isValidISODate(dateString: string): boolean {
   const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const daysPerMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   return day <= daysPerMonth[month - 1];
+}
+
+/** Memvalidasi tanggal ISO dalam rentang operasional 1900-01-01 s.d. 2100-12-31 inklusif. */
+export function isOperationalISODate(dateString: string): boolean {
+  return isValidISODate(dateString) && dateString >= MIN_OPERATIONAL_DATE && dateString <= MAX_OPERATIONAL_DATE;
 }
 
 /** Memecah tanggal "YYYY-MM-DD" menjadi angka numerik. */

@@ -1,7 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Search, ChevronDown } from 'lucide-react';
 import { AestheticDatePicker } from '@/components/ui/AestheticDatePicker';
-import { getTodayWITA, isValidISODate } from '@/features/kalender/utils/calendarUtils';
+import {
+  getTodayWITA,
+  isOperationalISODate,
+  isOperationalYear,
+  isValidISODate,
+  MAX_OPERATIONAL_YEAR,
+  MIN_OPERATIONAL_YEAR,
+} from '@/features/kalender/utils/calendarUtils';
 import type { PadewasanItem, AlaAyuningSearchMode } from '../types/alaAyuning.types';
 
 /**
@@ -75,6 +82,14 @@ const BULAN_OPTIONS = [
 ];
 
 const INVALID_DATE = 'Masukkan tanggal yang valid (DD/MM/YYYY).';
+const OUT_OF_RANGE_DATE = `Tanggal harus berada di antara tahun ${MIN_OPERATIONAL_YEAR} hingga ${MAX_OPERATIONAL_YEAR}.`;
+const INVALID_YEAR = `Tahun harus berada di antara ${MIN_OPERATIONAL_YEAR} hingga ${MAX_OPERATIONAL_YEAR}.`;
+
+function getDateValidationError(dateStr: string): string | null {
+  if (!isValidISODate(dateStr)) return INVALID_DATE;
+  if (!isOperationalISODate(dateStr)) return OUT_OF_RANGE_DATE;
+  return null;
+}
 
 export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
   activeMode,
@@ -115,6 +130,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
   const [localName, setLocalName] = useState(selectedName);
   const [localMonth, setLocalMonth] = useState<number | undefined>(selectedMonth);
   const [localYear, setLocalYear] = useState<number | string>(selectedYear || currentYear);
+  const [yearError, setYearError] = useState<string | null>(null);
 
   // Sinkronisasi state lokal saat props dari URL atau pergantian hari terjadi
   const [previousDefaultDate, setPreviousDefaultDate] = useState(effectiveDefaultDate);
@@ -131,8 +147,8 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
     setPreviousInputs2(currentInputs2);
     setLocalName(selectedName || masterList[0]?.nama || '');
     setLocalMonth(selectedMonth);
-    setLocalYear(selectedYear || currentYear);
-
+    setLocalYear(Number.isFinite(selectedYear) ? selectedYear : currentYear);
+    setYearError(Number.isFinite(selectedYear) && !isOperationalYear(selectedYear) ? INVALID_YEAR : null);
   }
 
   // Handler input tahun target (angka saja, stepper 1 nilai per klik/tombol panah)
@@ -153,6 +169,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
 
   const handleYearChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
+    setYearError(null);
     if (val === '') {
       setLocalYear('');
       return;
@@ -166,16 +183,18 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
   };
 
   const handleYearBlur = () => {
-    if (!localYear || String(localYear).trim() === '') {
+    if (localYear === '' || String(localYear).trim() === '') {
       setLocalYear(currentYear);
+      setYearError(null);
     }
   };
 
   // Handler submit mode tanggal
   const handleDateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isValidISODate(localDate)) {
-      setDateError(INVALID_DATE);
+    const validationError = getDateValidationError(localDate);
+    if (validationError) {
+      setDateError(validationError);
       return;
     }
     onDateChange(localDate);
@@ -185,9 +204,20 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
   const handleNameSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (localName && localName.trim() !== '') {
-      const parsedYear = typeof localYear === 'number' ? localYear : parseInt(String(localYear).trim(), 10);
-      const yearToSubmit = !isNaN(parsedYear) && parsedYear > 0 ? parsedYear : currentYear;
-      onSearchByName(localName.trim(), localMonth, yearToSubmit);
+      const rawYear = String(localYear).trim();
+      if (rawYear === '') {
+        setYearError(null);
+        setLocalYear(currentYear);
+        onSearchByName(localName.trim(), localMonth, currentYear);
+        return;
+      }
+      const parsedYear = /^\d+$/.test(rawYear) ? Number(rawYear) : Number.NaN;
+      if (!isOperationalYear(parsedYear)) {
+        setYearError(INVALID_YEAR);
+        return;
+      }
+      setYearError(null);
+      onSearchByName(localName.trim(), localMonth, parsedYear);
     }
   };
 
@@ -261,7 +291,9 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
                   setDateDraft({ iso, display });
                   setDateError(null);
                 }}
-                error={dateError ?? (dateDraft === null && !isValidISODate(localDate) ? INVALID_DATE : null)}
+                error={dateError ?? (dateDraft === null ? getDateValidationError(localDate) : null)}
+                minYear={MIN_OPERATIONAL_YEAR}
+                maxYear={MAX_OPERATIONAL_YEAR}
                 placeholder="dd/mm/yyyy"
                 allowFuture={true}
                 required
@@ -300,7 +332,7 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
 
       {/* MODE NAMA: Pencarian tanggal jatuh berdasarkan nama padewasan          */}
       {activeMode === 'name' && (
-        <form onSubmit={handleNameSubmit} className="pt-6">
+        <form onSubmit={handleNameSubmit} noValidate className="pt-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4 items-end">
             {/* Dropdown Nama Padewasan (lg:col-span-6) */}
             <div className="sm:col-span-2 lg:col-span-6 space-y-1.5">
@@ -408,6 +440,12 @@ export const AlaAyuningSearchCard: React.FC<AlaAyuningSearchCardProps> = ({
               </button>
             </div>
           </div>
+
+          {yearError && (
+            <p id="ala-year-error" role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300 mt-2">
+              {yearError}
+            </p>
+          )}
 
           {/* Keterangan kontekstual di bawah form nama */}
           <p className="text-xs text-slate-400 font-medium mt-3">

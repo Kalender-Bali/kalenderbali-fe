@@ -5,7 +5,7 @@ import { fetchKalenderTahun } from '../api/kalenderApi';
 import type { KalenderHarian, PiodalanItem } from '../types/kalender.types';
 import { fetchPuraObservances, searchPiodalan } from '@/features/piodalan/api/piodalanApi';
 import { useAllPuras } from '@/features/piodalan/hooks/usePiodalan';
-import { matchPurasForDay, extractMonthPiodalanSummary, formatFullIndoDate } from '../utils/calendarUtils';
+import { matchPurasForDay, extractMonthPiodalanSummary, formatFullIndoDate, isOperationalYear, MAX_OPERATIONAL_YEAR } from '../utils/calendarUtils';
 
 const EMPTY_YEAR: KalenderHarian[] = [];
 
@@ -53,7 +53,7 @@ export function useKalenderTahun(year: number, activeMonth?: number, options?: {
   } = useReadQuery({
     queryKey: ['kalender', year],
     queryFn: () => fetchKalenderTahun(year),
-    enabled: options?.enabled ?? true,
+    enabled: (options?.enabled ?? true) && isOperationalYear(year),
     // Data penanggalan matematis bersifat pasti dan permanen untuk tahun tersebut
     staleTime: Infinity,
     // Pertahankan di memori RAM browser selama 24 jam
@@ -84,7 +84,7 @@ export function useKalenderTahun(year: number, activeMonth?: number, options?: {
   useEffect(() => {
     // Hanya lakukan prefetch tahun berikutnya (year + 1) jika user sudah berada
     // di pengujung tahun (November atau Desember) untuk menyambut pergantian tahun.
-    if (rawData.length > 0 && activeMonth && activeMonth >= 11 && year < 2200 && options?.enabled !== false) {
+    if (rawData.length > 0 && activeMonth && activeMonth >= 11 && year < MAX_OPERATIONAL_YEAR && options?.enabled !== false) {
       const nextYear = year + 1;
       queryClient.prefetchQuery({
         queryKey: ['kalender', nextYear],

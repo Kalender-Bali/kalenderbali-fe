@@ -13,6 +13,7 @@ import {
   useUpcomingPiodalan,
 } from '../hooks/usePiodalan';
 import { getTodayWITA, INDO_MONTHS_LONG } from '../utils/piodalanUtils';
+import { isOperationalYear, MAX_OPERATIONAL_YEAR, MIN_OPERATIONAL_YEAR } from '@/features/kalender/utils/calendarUtils';
 import { PiodalanSearchForm } from '../components/PiodalanSearchForm';
 import { PiodalanResultList } from '../components/PiodalanResultList';
 import { PiodalanSidebarWidgets } from '../components/PiodalanSidebarWidgets';
@@ -119,12 +120,18 @@ export const PiodalanPage: React.FC = () => {
     }
   }
 
+  const [yearError, setYearError] = useState<string | null>(null);
+
+  const rawUrlTahun = searchParams.get('tahun');
+  const trimmedUrlTahun = rawUrlTahun?.trim() ?? '';
+  const hasInvalidUrlTahun = hasSearched && trimmedUrlTahun !== '' && !(/^\d+$/.test(trimmedUrlTahun) && isOperationalYear(Number(trimmedUrlTahun)));
+
   // ----------------------------------------------------------------------------
   // 3. PARAMETER PENCARIAN AKTIF YANG DIKIRIM KE HOOK BACKEND
   // ----------------------------------------------------------------------------
-  // Hanya aktif jika hasSearched bernilai true!
+  // Hanya aktif jika hasSearched bernilai true dan tahun URL valid!
   const activeFilter: PiodalanFilterParams | null = useMemo(() => {
-    if (!hasSearched) return null;
+    if (!hasSearched || hasInvalidUrlTahun) return null;
 
     const rawTab = searchParams.get('tab') as PiodalanSearchTab | null;
     const tab: PiodalanSearchTab =
@@ -139,7 +146,7 @@ export const PiodalanPage: React.FC = () => {
       bulan: searchParams.get('bulan') || formInputs.bulan || '',
       namaPura: searchParams.get('nama_pura') || searchParams.get('q') || formInputs.namaPura || '',
     };
-  }, [hasSearched, searchParams, formInputs, currentYear]);
+  }, [hasSearched, hasInvalidUrlTahun, searchParams, formInputs, currentYear]);
 
   // ----------------------------------------------------------------------------
   // 4. QUERY BACKEND GO: HANYA BERJALAN JIKA SUDAH MELAKUKAN SEARCH
@@ -153,7 +160,7 @@ export const PiodalanPage: React.FC = () => {
     partialError,
     error,
     refetch,
-  } = usePiodalanSearch(activeFilter, hasSearched);
+  } = usePiodalanSearch(activeFilter, hasSearched && !hasInvalidUrlTahun);
 
   // Hitung satu piodalan terdekat untuk widget sidebar kanan
   const upcomingPiodalan = useUpcomingPiodalan(scheduleList);
@@ -180,13 +187,28 @@ export const PiodalanPage: React.FC = () => {
   // ----------------------------------------------------------------------------
   // Update state form lokal saat user mengganti dropdown / input
   const handleFormInputChange = (updates: Partial<PiodalanFilterParams>) => {
+    if (updates.tahun !== undefined) {
+      setYearError(null);
+    }
     setFormInputs((prev) => ({ ...prev, ...updates }));
   };
 
   // Eksekusi pencarian saat tombol 'Cari piodalan' ditekan
   const handleSearchSubmit = () => {
-    // Pastikan tahun target selalu valid (fallback aman ke tahun saat ini WITA)
-    const targetTahun = formInputs.tahun ? String(formInputs.tahun).trim() : String(currentYear);
+    const rawTahun = formInputs.tahun !== undefined && formInputs.tahun !== null
+      ? String(formInputs.tahun).trim()
+      : '';
+    if (rawTahun !== '') {
+      const parsedTahun = /^\d+$/.test(rawTahun) ? Number(rawTahun) : Number.NaN;
+      if (!isOperationalYear(parsedTahun)) {
+        setYearError(`Tahun pencarian harus berada di antara ${MIN_OPERATIONAL_YEAR} hingga ${MAX_OPERATIONAL_YEAR}.`);
+        return;
+      }
+    }
+    setYearError(null);
+
+    // Parameter tahun yang kosong memakai tahun berjalan WITA
+    const targetTahun = rawTahun !== '' ? rawTahun : String(currentYear);
 
     if (formInputs.tab === 'wewaran') {
       // Validasi kelengkapan kombinasi Pawukon (Saptawara + Pancawara + Wuku)
@@ -231,6 +253,7 @@ export const PiodalanPage: React.FC = () => {
 
   // Reset filter kembali ke keadaan awal (menghilangkan hasil pencarian)
   const handleResetFilter = () => {
+    setYearError(null);
     setSearchParams({}, { replace: true });
     setFormInputs({
       tab: 'wewaran',
@@ -391,10 +414,29 @@ export const PiodalanPage: React.FC = () => {
       </div>
 
       {/* ==================================================================== */}
+      {/* 3B. PENANGANAN KESALAHAN VALIDASI TAHUN 1900–2100                    */}
+      {/* ==================================================================== */}
+      {(yearError || hasInvalidUrlTahun) && (
+        <div role="alert" className="bg-white rounded-2xl border border-rose-200/90 p-5 sm:p-6 shadow-xs flex items-start gap-3.5 animate-in fade-in">
+          <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <div>
+            <h4 className="text-sm sm:text-base font-bold text-[#0f172a]">
+              Tahun Pencarian Tidak Valid
+            </h4>
+            <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+              {yearError || `Tahun pencarian harus berada di antara ${MIN_OPERATIONAL_YEAR} hingga ${MAX_OPERATIONAL_YEAR}.`}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
       {/* 4. PENANGANAN KESALAHAN JARINGAN (ERROR STATE DARI BACKEND GO)       */}
       {/* ==================================================================== */}
-      {hasSearched && partialError && <QueryErrorState title="Sebagian sumber jadwal belum berhasil diperbarui. Hasil yang tersedia tetap ditampilkan." error={partialError} onRetry={() => { void refetch(); }} />}
-      {hasSearched && isError && (
+      {hasSearched && !hasInvalidUrlTahun && partialError && <QueryErrorState title="Sebagian sumber jadwal belum berhasil diperbarui. Hasil yang tersedia tetap ditampilkan." error={partialError} onRetry={() => { void refetch(); }} />}
+      {hasSearched && !hasInvalidUrlTahun && isError && (
         <div className="bg-white rounded-2xl border border-rose-200/90 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 animate-in fade-in">
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center shrink-0">
@@ -426,7 +468,7 @@ export const PiodalanPage: React.FC = () => {
       {/* 4. BAGIAN HASIL PENCARIAN & 3 WIDGET SIDEBAR                         */}
       {/* HANYA DITAMPILKAN JIKA PENGGUNA SUDAH MELAKUKAN SEARCH               */}
       {/* ==================================================================== */}
-      {hasSearched && !isError && (
+      {hasSearched && !hasInvalidUrlTahun && !isError && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start animate-in fade-in duration-200">
           {/* Kolom Kiri (~2/3 Lebar: lg:col-span-8) - Kartu Piodalan Utama (Level 1) */}
           <div className="lg:col-span-8 space-y-6">

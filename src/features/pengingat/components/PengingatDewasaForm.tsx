@@ -57,7 +57,7 @@ export function PengingatDewasaForm(props: PengingatAddProps) {
           if (!built.rules) { setValidationError(built.error); return; }
           request = buildCustomSearchRequest(built.rules, form.month, Number(form.year));
         }
-        if (!request) { setValidationError('Lengkapi kegiatan, bulan, dan tahun pencarian (1800–2200).'); return; }
+        if (!request) { setValidationError('Lengkapi kegiatan, bulan, dan tahun pencarian (1900–2100).'); return; }
         setValidationError(null); setSelectedKey('');
         setSubmitted({ request, criteria: summarizeSearchCriteria(request, activity ?? null, fields.data ?? [], valuesByField) });
         search.mutate(request);

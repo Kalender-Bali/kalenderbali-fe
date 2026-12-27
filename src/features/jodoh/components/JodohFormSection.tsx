@@ -8,6 +8,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { AestheticDatePicker } from '@/components/ui/AestheticDatePicker';
+import { getTodayWITA, isOperationalISODate, isValidISODate } from '@/features/kalender/utils/calendarUtils';
 import type { JodohFormData } from '../types/jodoh.types';
 
 /**
@@ -128,23 +129,51 @@ export const JodohFormSection: React.FC<JodohFormSectionProps> = ({
     e.preventDefault();
     setErrorMessage(null);
 
-    // Validasi kelengkapan tanggal lahir
-    if (!tanggalLahirDiri || tanggalLahirDiri.trim() === '') {
+    // Validasi kelengkapan & rentang tanggal lahir (1900-01-01 s.d. hari ini WITA)
+    const todayWITA = getTodayWITA();
+    const tglDiri = tanggalLahirDiri.trim();
+    const tglPasangan = tanggalLahirPasangan.trim();
+
+    if (!tglDiri) {
       setErrorMessage('Silakan pilih tanggal lahir Anda terlebih dahulu.');
       return;
     }
+    if (!isValidISODate(tglDiri)) {
+      setErrorMessage('Tanggal lahir Anda tidak valid secara kalender.');
+      return;
+    }
+    if (!isOperationalISODate(tglDiri)) {
+      setErrorMessage('Tahun lahir Anda harus berada di antara 1900 hingga 2100.');
+      return;
+    }
+    if (tglDiri > todayWITA) {
+      setErrorMessage('Tanggal lahir Anda tidak boleh melebihi hari ini.');
+      return;
+    }
 
-    if (!tanggalLahirPasangan || tanggalLahirPasangan.trim() === '') {
+    if (!tglPasangan) {
       setErrorMessage('Silakan pilih tanggal lahir pasangan Anda terlebih dahulu.');
+      return;
+    }
+    if (!isValidISODate(tglPasangan)) {
+      setErrorMessage('Tanggal lahir pasangan tidak valid secara kalender.');
+      return;
+    }
+    if (!isOperationalISODate(tglPasangan)) {
+      setErrorMessage('Tahun lahir pasangan harus berada di antara 1900 hingga 2100.');
+      return;
+    }
+    if (tglPasangan > todayWITA) {
+      setErrorMessage('Tanggal lahir pasangan tidak boleh melebihi hari ini.');
       return;
     }
 
     // Kirimkan data form yang telah bersih ke handler induk
     onSubmit({
       namaDiri: namaDiri.trim(),
-      tanggalLahirDiri: tanggalLahirDiri.trim(),
+      tanggalLahirDiri: tglDiri,
       namaPasangan: namaPasangan.trim(),
-      tanggalLahirPasangan: tanggalLahirPasangan.trim(),
+      tanggalLahirPasangan: tglPasangan,
     });
   };
 

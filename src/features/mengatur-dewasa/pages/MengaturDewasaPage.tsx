@@ -130,7 +130,8 @@ export default function MengaturDewasaPage() {
 
   useEffect(() => {
     const year = Number(form.year);
-    const context = form.month && Number.isInteger(year) && year >= 1800 && year <= 2200 ? ` · ${getIndoMonthName(form.month)} ${year}` : '';
+    const periodLabel = form.month === 0 ? 'Semua Bulan' : (form.month ? getIndoMonthName(form.month) : '');
+    const context = periodLabel && Number.isInteger(year) && year >= 1900 && year <= 2100 ? ` · ${periodLabel} ${year}` : '';
     document.title = selectedResult ? `${formatFullIndoDate(selectedResult.tanggal)} · Mengatur Dewasa | Kalender Bali` : `Mengatur Dewasa${context} | Kalender Bali`;
   }, [form.month, form.year, selectedResult]);
 
@@ -150,10 +151,10 @@ export default function MengaturDewasaPage() {
     // Input tahun yang belum lengkap tetap di state; URL hanya menerima tahun valid.
     const nextParams = new URLSearchParams(params);
     nextParams.set('mode', next.mode);
-    if (next.month) nextParams.set('month', String(next.month));
+    if (Number.isInteger(next.month) && next.month >= 0 && next.month <= 12) nextParams.set('month', String(next.month));
     else nextParams.delete('month');
     const year = Number(next.year);
-    if (Number.isInteger(year) && year >= 1800 && year <= 2200) nextParams.set('year', String(year));
+    if (Number.isInteger(year) && year >= 1900 && year <= 2100) nextParams.set('year', String(year));
     else nextParams.delete('year');
     const activeId = next.activityId || (next.mode === 'activity' ? effectiveActivityId : '');
     if (next.mode === 'activity' && activeId) nextParams.set('activity', activeId);
@@ -169,8 +170,12 @@ export default function MengaturDewasaPage() {
     event.preventDefault();
     let request;
     if (form.mode === 'activity') {
+      if (!activity || activityQuery.isError || activityQuery.isFetching || activity.rules.length === 0) return;
       request = buildActivitySearchRequest(effectiveActivityId, form.month, Number(form.year));
-      if (!request || !activity || activityQuery.isError || activityQuery.isFetching || activity.rules.length === 0) return;
+      if (!request) {
+        setValidationError('Pilih bulan dan tahun yang valid (1900–2100).');
+        return;
+      }
     } else {
       const built = buildCustomRules(form.custom, fields.isError ? [] : fields.data ?? [], valuesByField);
       if (!built.rules) {
@@ -179,7 +184,7 @@ export default function MengaturDewasaPage() {
       }
       request = buildCustomSearchRequest(built.rules, form.month, Number(form.year));
       if (!request) {
-        setValidationError('Pilih bulan dan tahun yang valid (1800–2200).');
+        setValidationError('Pilih bulan dan tahun yang valid (1900–2100).');
         return;
       }
     }

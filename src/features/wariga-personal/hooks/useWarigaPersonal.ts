@@ -14,7 +14,7 @@ import type {
   WarigaParticipantInput,
   WarigaParticipantIdentity,
 } from '../types/warigaPersonal.types';
-import { getTodayWITA } from '@/features/kalender/utils/calendarUtils';
+import { getTodayWITA, MAX_OPERATIONAL_YEAR, MIN_OPERATIONAL_YEAR } from '@/features/kalender/utils/calendarUtils';
 
 export const MAX_WARIGA_PARTICIPANTS = 5;
 const PRIVATE_KEYS = ['tgl_lahir', 'sebelum_jam_6'] as const;
@@ -306,6 +306,7 @@ export function useWarigaPersonal() {
   );
 
   const handlePrevMonth = useCallback(() => {
+    if (queryTahun <= MIN_OPERATIONAL_YEAR && queryBulan <= 1) return;
     let nextMonth = queryBulan - 1;
     let nextYear = queryTahun;
     if (nextMonth < 1) {
@@ -319,6 +320,7 @@ export function useWarigaPersonal() {
   }, [queryBulan, queryTahun, searchParams, setSearchParams]);
 
   const handleNextMonth = useCallback(() => {
+    if (queryTahun >= MAX_OPERATIONAL_YEAR && queryBulan >= 12) return;
     let nextMonth = queryBulan + 1;
     let nextYear = queryTahun;
     if (nextMonth > 12) {

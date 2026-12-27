@@ -73,7 +73,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
   const pancawaraName = w?.pancawara?.nama || '-';
   const { totalUrip, arah } = getWarigaSummary(saptawaraName, pancawaraName);
 
-  // Daftar 10 wara untuk dirender dalam grid
+  // Daftar 10 wara, Wuku, dan Lintang untuk dirender dalam grid
   const waraItems = [
     { label: 'Ekawara', value: w?.ekawara?.nama || '-' },
     { label: 'Dwiwara', value: w?.dwiwara?.nama || '-' },
@@ -86,6 +86,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
     { label: 'Sangawara', value: w?.sangawara?.nama || '-' },
     { label: 'Dasawara', value: w?.dasawara?.nama || '-' },
     { label: 'Wuku', value: w?.wuku?.nama || '-' },
+    { label: 'Lintang', value: w?.lintang?.nama || '-' },
   ];
 
   return (
@@ -206,10 +207,10 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
             )}
           </div>
 
-          {/* D. 10 Siklus Wewaran & Wuku */}
+          {/* D. 10 Siklus Wewaran, Wuku & Lintang */}
           <div className="space-y-2">
             <span className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest block">
-              10 Wewaran Lengkap & Wuku
+              10 Wewaran Lengkap, Wuku & Lintang
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {waraItems.map((item) => (

@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useReadQuery } from '@/lib/useReadQuery';
-import { getTodayWITA, isValidISODate, parseISODate } from '@/features/kalender/utils/calendarUtils';
+import { getTodayWITA, isOperationalISODate, isOperationalYear, parseISODate } from '@/features/kalender/utils/calendarUtils';
 import {
   fetchPadewasanHarian,
   searchPadewasanByName,
@@ -77,7 +77,7 @@ export function useAlaAyuning() {
   // Parameter untuk Mode Tanggal: query URL eksplisit
   const queryDateParam = searchParams.get('date') || '';
 
-  const isDateValid = isValidISODate(queryDateParam);
+  const isDateValid = isOperationalISODate(queryDateParam);
   const shouldFetchByDate = activeMode === 'date' && isDateValid;
 
   // Tanggal aktif evaluasi data backend: jika URL kosong, default evaluasi hari ini WITA
@@ -87,11 +87,16 @@ export function useAlaAyuning() {
   const queryName = searchParams.get('name') || '';
   const monthParam = searchParams.get('month');
   const queryMonth = monthParam !== null && monthParam !== '' ? Number(monthParam) : undefined;
-  const queryYear = Number(searchParams.get('year')) || todayParsed.year;
+  const rawYearParam = searchParams.get('year');
+  const trimmedYearParam = rawYearParam?.trim() ?? '';
+  const hasExplicitYear = rawYearParam !== null && trimmedYearParam !== '';
+  const parsedExplicitYear = hasExplicitYear && /^\d+$/.test(trimmedYearParam) ? Number(trimmedYearParam) : Number.NaN;
+  const isYearValid = !hasExplicitYear || isOperationalYear(parsedExplicitYear);
+  const queryYear = hasExplicitYear ? parsedExplicitYear : todayParsed.year;
 
   // URL berisi kriteria yang sudah dikirim lewat tombol Cari atau tautan hasil.
   // Tanggal hari ini sebagai default internal belum berarti pencarian dijalankan.
-  const hasSearched = activeMode === 'date' ? isDateValid : Boolean(queryName);
+  const hasSearched = activeMode === 'date' ? isDateValid : Boolean(queryName) && isYearValid;
 
   // State lokal untuk pop-up modal detail uraian sastra padewasan yang dipilih
   const [selection, setSelection] = useState<{ item: PadewasanItem; date: string } | null>(null);
@@ -178,7 +183,7 @@ export function useAlaAyuning() {
         tahun: queryYear,
       });
     },
-    enabled: activeMode === 'name' && Boolean(queryName),
+    enabled: activeMode === 'name' && Boolean(queryName) && isYearValid,
     staleTime: 1000 * 60 * 60,
     gcTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,

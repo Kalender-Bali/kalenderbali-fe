@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { usePrivateSearchParams } from '@/lib/usePrivateSearchParams';
 import { useReadQuery } from '@/lib/useReadQuery';
+import { getTodayWITA, isOperationalISODate, isValidISODate } from '@/features/kalender/utils/calendarUtils';
 import { searchGarisHidup } from '../api/garisHidupApi';
 import type {
   GarisHidupProfileResult,
@@ -36,16 +37,20 @@ function createClientId(prefix = 'peserta'): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
 }
 
+function isValidBirthDate(dateStr: string): boolean {
+  return isOperationalISODate(dateStr) && dateStr <= getTodayWITA();
+}
+
 function readLegacyParticipants(params: URLSearchParams): GarisHidupRequest['peserta'] {
   const singleDate = params.get('tgl');
-  if (singleDate && DATE_ISO_REGEX.test(singleDate)) {
+  if (singleDate && isValidBirthDate(singleDate)) {
     return [{ nama: params.get('nama') ?? '', tanggal_lahir: singleDate }];
   }
 
   const participants: GarisHidupRequest['peserta'] = [];
   for (let i = 1; i <= MAX_PARTICIPANTS; i++) {
     const date = params.get(`p${i}_tgl`);
-    if (date && DATE_ISO_REGEX.test(date)) {
+    if (date && isValidBirthDate(date)) {
       participants.push({ nama: params.get(`p${i}_nama`) ?? '', tanggal_lahir: date });
     }
   }
@@ -176,18 +181,35 @@ export function useGarisHidup() {
   const executeSearch = useCallback(() => {
     setLocalFormError(null);
 
-    // 1. Validasi lokal: setiap peserta harus memiliki tanggal lahir valid
+    // 1. Validasi lokal: setiap peserta harus memiliki tanggal lahir valid (1900-01-01 s.d. hari ini WITA)
+    const todayWITA = getTodayWITA();
     for (let i = 0; i < formEntries.length; i++) {
       const entry = formEntries[i];
       const label = `Peserta ${i + 1}`;
+      const birthDate = entry.tanggal_lahir?.trim() ?? '';
 
-      if (!entry.tanggal_lahir || !entry.tanggal_lahir.trim()) {
+      if (!birthDate) {
         setLocalFormError(`Tanggal lahir ${label} wajib diisi.`);
         return;
       }
 
-      if (!DATE_ISO_REGEX.test(entry.tanggal_lahir.trim())) {
+      if (!DATE_ISO_REGEX.test(birthDate)) {
         setLocalFormError(`Format tanggal lahir ${label} harus YYYY-MM-DD.`);
+        return;
+      }
+
+      if (!isValidISODate(birthDate)) {
+        setLocalFormError(`Tanggal lahir ${label} tidak valid secara kalender.`);
+        return;
+      }
+
+      if (!isOperationalISODate(birthDate)) {
+        setLocalFormError(`Tahun lahir ${label} harus berada di antara 1900 hingga 2100.`);
+        return;
+      }
+
+      if (birthDate > todayWITA) {
+        setLocalFormError(`Tanggal lahir ${label} tidak boleh melebihi hari ini.`);
         return;
       }
     }

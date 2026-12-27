@@ -108,12 +108,16 @@ function RubrikDateSearch({ rubrik, children }: { rubrik: RubrikDewasa; children
   const params = new URLSearchParams(location.search);
   const monthParam = params.get('month');
   const rawMonth = Number(monthParam);
-  const rawYear = Number(params.get('year'));
+  const yearParam = params.get('year');
+  const trimmedYearParam = yearParam?.trim() ?? '';
+  const hasExplicitYearParam = yearParam !== null && trimmedYearParam !== '';
+  const parsedUrlYear = hasExplicitYearParam && /^\d+$/.test(trimmedYearParam) ? Number(trimmedYearParam) : Number.NaN;
+  const isUrlYearInvalid = hasExplicitYearParam && (!Number.isInteger(parsedUrlYear) || parsedUrlYear < 1900 || parsedUrlYear > 2100);
   const [month, setMonth] = useState(monthParam !== null && Number.isInteger(rawMonth) && rawMonth >= 0 && rawMonth <= 12 ? rawMonth : currentMonth);
-  const [year, setYear] = useState(String(Number.isInteger(rawYear) && rawYear >= 1800 && rawYear <= 2200 ? rawYear : currentYear));
+  const [year, setYear] = useState(hasExplicitYearParam ? trimmedYearParam : String(currentYear));
   const search = useMengaturDewasaSearch();
   const [selected, setSelected] = useState<DewasaDateResult | null>(null);
-  const [validation, setValidation] = useState('');
+  const [validation, setValidation] = useState(isUrlYearInvalid ? 'Masukkan tahun antara 1900 dan 2100.' : '');
   const criteria = rubrik.evaluation_criteria;
 
   function resetResults() {
@@ -127,7 +131,7 @@ function RubrikDateSearch({ rubrik, children }: { rubrik: RubrikDewasa; children
     if (!criteria || search.isPending) return;
     const request = buildRubrikSearch(criteria, month, Number(year));
     if (!request) {
-      setValidation('Masukkan tahun antara 1800 dan 2200.');
+      setValidation('Masukkan tahun antara 1900 dan 2100.');
       return;
     }
     if (!authenticated) {
@@ -164,7 +168,7 @@ function RubrikDateSearch({ rubrik, children }: { rubrik: RubrikDewasa; children
           </div>
           <div>
             <label htmlFor="rubrik-year" className={rubrikLabel}>Tahun</label>
-            <input id="rubrik-year" type="number" min={1800} max={2200} required value={year} className={`${rubrikInput} h-11 tabular-nums`}
+            <input id="rubrik-year" type="number" min={1900} max={2100} required value={year} className={`${rubrikInput} h-11 tabular-nums`}
               onChange={(event) => { setYear(event.target.value); resetResults(); }} />
           </div>
           {validation && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{validation}</p>}

@@ -52,6 +52,7 @@ after(async () => {
 const { useWarigaPersonal } = await server.ssrLoadModule('/src/features/wariga-personal/hooks/useWarigaPersonal.ts');
 const { WarigaTanggalLahirModal } = await server.ssrLoadModule('/src/features/wariga-personal/components/WarigaTanggalLahirModal.tsx');
 const { DewasaTanggalLahirModal } = await server.ssrLoadModule('/src/features/wariga-personal/components/DewasaTanggalLahirModal.tsx');
+const { RamalanSifatResultSection } = await server.ssrLoadModule('/src/features/ramalan-sifat/components/RamalanSifatResultSection.tsx');
 const { apiClient } = await server.ssrLoadModule('/src/lib/axios.ts');
 
 function renderHook(civil, beforeSix, identity, search = `tgl_lahir=${civil}&sebelum_jam_6=${beforeSix}&bulan=11&tahun=2026`) {
@@ -142,6 +143,66 @@ for (const [civil, beforeSix, effective, saptawara, pancawara] of [
     }
   });
 }
+
+test('Ramalan Sifat menyajikan akses Detail Wariga per peserta menggunakan WarigaTanggalLahirModal', () => {
+  const mkKarakter = (nama, judul_sifat, penjelasan) => ({ nama, judul_sifat, penjelasan });
+  const participant1958 = {
+    nama: 'Peserta 1958',
+    identitas_kelahiran: {
+      tanggal_lahir_sipil: '1958-08-17',
+      tanggal_lahir_kalender: '1958-08-17',
+      tanggal_format_indonesia: '17 Agustus 1958',
+      hari: 'Minggu',
+      sebelum_jam_6: false,
+      ringkasan_weton: 'Redite Wage Kuningan',
+      sasih: 'Karo',
+      tahun_saka: 1880,
+      urip: 9,
+    },
+    karakter: {
+      pancawara: mkKarakter('Wage', 'Watak Batiniah', 'Jujur dan teguh.'),
+      saptawara: mkKarakter('Redite', 'Watak Sosial', 'Berwibawa.'),
+      wuku: mkKarakter('Kuningan', 'Takdir Pawacakan', 'Tekun.'),
+      zodiak: mkKarakter('Leo', 'Karakter Astrologis', 'Berjiwa pemimpin.'),
+    },
+    ringkasan_umum: 'Sintesis watak kelahiran.',
+  };
+  const html = renderToStaticMarkup(React.createElement(RamalanSifatResultSection, {
+    data: {
+      identitas_kelahiran: participant1958.identitas_kelahiran,
+      karakter: participant1958.karakter,
+      ringkasan_umum: participant1958.ringkasan_umum,
+      peserta: [participant1958],
+    },
+  }));
+  assert.match(html, /Lihat Detail Wariga/);
+  assert.match(html, /Redite Wage Kuningan/);
+  assert.match(html, /Saka 1880/);
+
+  globalThis.__birthQueries = [];
+  globalThis.__birthDay = {
+    tanggal: '1958-08-17',
+    wewaran: {
+      saptawara: { nama: 'Redite' },
+      pancawara: { nama: 'Wage' },
+      wuku: { nama: 'Kuningan' },
+      lintang: { nama: 'Uluku' },
+    },
+    sasih: { nama_sasih: 'karo', tahun_saka: 1880 },
+    pengalantaka: { pengalantaka: 'Penanggal', penanggal_1: 2 },
+  };
+  const modalHtml = renderToStaticMarkup(React.createElement(WarigaTanggalLahirModal, {
+    isOpen: true,
+    onClose() {},
+    birthDate: '1958-08-17',
+    calendarBirthDate: '1958-08-17',
+  }));
+  assert.match(modalHtml, /1880/);
+  assert.match(modalHtml, /Uluku/);
+  assert.match(modalHtml, /Kuningan/);
+  assert.match(modalHtml, /Redite/);
+  assert.match(modalHtml, /Wage/);
+});
 
 test('menunggu respons backend yang cocok; tidak memakai tanggal sipil sebagai fallback', () => {
   for (const identity of [

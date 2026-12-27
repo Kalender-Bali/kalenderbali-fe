@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { getTodayWITA } from '@/features/kalender/utils/calendarUtils';
+import { getTodayWITA, isValidISODate, MAX_OPERATIONAL_YEAR, MIN_OPERATIONAL_YEAR } from '@/features/kalender/utils/calendarUtils';
 import { popoverVariants } from '@/lib/animations';
 
 /**
@@ -115,6 +115,26 @@ function formatTwoDigits(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
 }
 
+function validateTypedDate(
+  iso: string,
+  year: number,
+  minYear: number,
+  maxYear: number,
+  allowFuture: boolean,
+  todayWITA: string,
+): string | null {
+  if (!isValidISODate(iso)) {
+    return 'Masukkan tanggal yang valid (DD/MM/YYYY).';
+  }
+  if (year < minYear || year > maxYear) {
+    return `Tahun harus berada di antara ${minYear} hingga ${maxYear}.`;
+  }
+  if (!allowFuture && iso > todayWITA) {
+    return 'Tanggal tidak boleh melebihi hari ini.';
+  }
+  return null;
+}
+
 export const AestheticDatePicker: React.FC<AestheticDatePickerProps> = ({
   id = 'aesthetic-date-picker',
   value,
@@ -123,7 +143,7 @@ export const AestheticDatePicker: React.FC<AestheticDatePickerProps> = ({
   placeholder = 'dd/mm/yyyy',
   required = false,
   error,
-  minYear = 1900,
+  minYear = MIN_OPERATIONAL_YEAR,
   maxYear: customMaxYear,
   allowFuture = false,
   className = '',
@@ -131,24 +151,33 @@ export const AestheticDatePicker: React.FC<AestheticDatePickerProps> = ({
   // Ambil tanggal hari ini dalam WITA
   const todayWITA = getTodayWITA();
   const [todayY, todayM, todayD] = todayWITA.split('-').map(Number);
-  const maxYear = customMaxYear ?? (allowFuture ? todayY + 15 : todayY);
+  const maxYear = customMaxYear ?? (allowFuture ? MAX_OPERATIONAL_YEAR : Math.min(todayY, MAX_OPERATIONAL_YEAR));
 
   // State tampilan teks input (format DD/MM/YYYY)
   const [inputText, setInputText] = useState<string>(() => displayValue ?? toDisplayDate(value));
+  const [lastEmittedIso, setLastEmittedIso] = useState<string>(value);
+  const [internalError, setInternalError] = useState<string | null>(null);
 
   // Sinkronisasi inputText jika props value berubah dari luar (misal URL params / reset)
   const [previousInputs1, setPreviousInputs1] = useState<readonly unknown[] | null>(null);
   const currentInputs1 = [value, displayValue];
-  if (previousInputs1 === null || currentInputs1.some((value, index) => !Object.is(value, previousInputs1[index]))) {
+  if (previousInputs1 === null || currentInputs1.some((v, index) => !Object.is(v, previousInputs1[index]))) {
     setPreviousInputs1(currentInputs1);
-    const nextText = displayValue ?? toDisplayDate(value);
-    if (nextText !== inputText) setInputText(nextText);
+    if (displayValue !== undefined) {
+      if (displayValue !== inputText) setInputText(displayValue);
+    } else if (value !== lastEmittedIso) {
+      const nextText = toDisplayDate(value);
+      if (nextText !== inputText) setInputText(nextText);
+      setLastEmittedIso(value);
+      setInternalError(null);
+    }
   }
 
   // State tampilan bulan & tahun pada kalender popover
+  const clampYear = (y: number) => Math.min(maxYear, Math.max(minYear, y));
   const initialParsed = parseDateParts(value);
-  const [viewYear, setViewYear] = useState<number>(initialParsed?.year || todayY);
-  const [viewMonth, setViewMonth] = useState<number>(initialParsed?.month ?? todayM - 1);
+  const [viewYear, setViewYear] = useState<number>(initialParsed ? clampYear(initialParsed.year) : clampYear(todayY));
+  const [viewMonth, setViewMonth] = useState<number>(initialParsed && initialParsed.month >= 0 && initialParsed.month <= 11 ? initialParsed.month : todayM - 1);
 
   // Status buka/tutup popover
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -159,14 +188,13 @@ export const AestheticDatePicker: React.FC<AestheticDatePickerProps> = ({
   // Sinkronisasi viewYear & viewMonth saat nilai value berubah
   const [previousInputs2, setPreviousInputs2] = useState<readonly unknown[] | null>(null);
   const currentInputs2 = [value];
-  if (previousInputs2 === null || currentInputs2.some((value, index) => !Object.is(value, previousInputs2[index]))) {
+  if (previousInputs2 === null || currentInputs2.some((v, index) => !Object.is(v, previousInputs2[index]))) {
     setPreviousInputs2(currentInputs2);
     const parsed = parseDateParts(value);
-    if (parsed) {
-      setViewYear(parsed.year);
+    if (parsed && parsed.month >= 0 && parsed.month <= 11) {
+      setViewYear(clampYear(parsed.year));
       setViewMonth(parsed.month);
     }
-
   }
 
   // Listener klik di luar komponen untuk menutup popover
@@ -229,6 +257,8 @@ export const AestheticDatePicker: React.FC<AestheticDatePickerProps> = ({
     const newIsoDate = `${yStr}-${mStr}-${dStr}`;
 
     setInputText(newDisplayDate);
+    setLastEmittedIso(newIsoDate);
+    setInternalError(null);
     onChange(newIsoDate, newDisplayDate);
     setIsOpen(false);
   };
@@ -246,6 +276,8 @@ export const AestheticDatePicker: React.FC<AestheticDatePickerProps> = ({
     const newIsoDate = `${yStr}-${mStr}-${dStr}`;
 
     setInputText(newDisplayDate);
+    setLastEmittedIso(newIsoDate);
+    setInternalError(null);
     onChange(newIsoDate, newDisplayDate);
     setIsOpen(false);
   };
@@ -257,13 +289,28 @@ export const AestheticDatePicker: React.FC<AestheticDatePickerProps> = ({
 
     const parsed = parseDateParts(rawVal);
     if (parsed) {
-      const iso = `${parsed.year}-${formatTwoDigits(parsed.month + 1)}-${formatTwoDigits(parsed.day)}`;
+      const iso = `${String(parsed.year).padStart(4, '0')}-${formatTwoDigits(parsed.month + 1)}-${formatTwoDigits(parsed.day)}`;
+      const validationMessage = validateTypedDate(iso, parsed.year, minYear, maxYear, allowFuture, todayWITA);
+      if (validationMessage) {
+        setInternalError(validationMessage);
+        setLastEmittedIso('');
+        onChange('', rawVal);
+        return;
+      }
+      setInternalError(null);
+      setViewYear(clampYear(parsed.year));
+      setViewMonth(parsed.month);
+      setLastEmittedIso(iso);
       onChange(iso, rawVal);
     } else {
       // Jika input dikosongkan atau belum lengkap
+      setInternalError(null);
+      setLastEmittedIso('');
       onChange('', rawVal);
     }
   };
+
+  const displayedError = error ?? internalError;
 
   // -------------------------------------------------------------------------
   // PERHITUNGAN GRID HARI KALENDER
@@ -295,8 +342,8 @@ export const AestheticDatePicker: React.FC<AestheticDatePickerProps> = ({
           placeholder={placeholder}
           autoComplete="off"
           required={required}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-invalid={displayedError ? true : undefined}
+          aria-describedby={displayedError ? `${id}-error` : undefined}
           className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-[#0f172a] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20 focus:border-[#0d9488] transition-all tabular-nums cursor-pointer [touch-action:manipulation]"
         />
 
@@ -315,7 +362,7 @@ export const AestheticDatePicker: React.FC<AestheticDatePickerProps> = ({
           <CalendarIcon className="w-4 h-4" />
         </button>
       </div>
-      {error && <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs font-medium text-rose-700 dark:text-rose-300">{error}</p>}
+      {displayedError && <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs font-medium text-rose-700 dark:text-rose-300">{displayedError}</p>}
 
       {/* =================================================================== */}
       {/* POPOVER KALENDER ESTETIK                                            */}

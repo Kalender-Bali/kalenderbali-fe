@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useState } from 'react';
 import {
+  Calendar,
   Compass,
   Sparkles,
   ChevronDown,
@@ -10,6 +11,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { AppDialog } from '@/components/ui/AppDialog';
+import { WarigaTanggalLahirModal } from '@/features/wariga-personal/components/WarigaTanggalLahirModal';
 import type { RamalanSifatData, KarakterElemen } from '../types/ramalanSifat.types';
 import { buildRingkasanSintesis } from '../utils/ramalanSifatUtils';
 import { ramalanSifatOptions, type RamalanSifatOption } from '../utils/ramalanSifatShareCard';
@@ -195,10 +197,15 @@ export const RamalanSifatResultSection: React.FC<RamalanSifatResultSectionProps>
   const { identitas_kelahiran, karakter } = currentParticipant;
   const participantDisplayName = currentParticipant.nama?.trim() || (participants.length > 1 ? `Peserta ${safeIndex + 1}` : '');
   const [share, setShare] = useState<{ data: RamalanSifatData; options: RamalanSifatOption[]; participantName?: string; trigger: HTMLButtonElement } | null>(null);
+  const [warigaModal, setWarigaModal] = useState<{ data: RamalanSifatData; index: number } | null>(null);
   // Sesi kartu hanya berlaku untuk respons yang membukanya.
   const activeShare = share?.data === data ? share : null;
   if (share && !activeShare) setShare(null);
+  const isWarigaModalOpen = warigaModal?.data === data && warigaModal.index === safeIndex;
+  if (warigaModal && !isWarigaModalOpen) setWarigaModal(null);
   const shareOptions = ramalanSifatOptions(karakter);
+  const birthDateSipil = identitas_kelahiran.tanggal_lahir_sipil;
+  const calendarBirthDate = identitas_kelahiran.tanggal_lahir_kalender || birthDateSipil;
 
   return (
     <div className="space-y-6">
@@ -273,6 +280,20 @@ export const RamalanSifatResultSection: React.FC<RamalanSifatResultSectionProps>
                 </div>
               )}
             </div>
+
+            {birthDateSipil && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setWarigaModal({ data, index: safeIndex })}
+                  className="inline-flex min-h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition-all cursor-pointer items-center justify-center gap-2 [touch-action:manipulation] shadow-2xs"
+                >
+                  <Calendar className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" aria-hidden="true" />
+                  <span>Lihat Detail Wariga</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Sisi Kanan (lg:col-span-7): Kesimpulan Karakter (1 Paragraf Bahasa Indonesia Lugas) */}
@@ -361,6 +382,14 @@ export const RamalanSifatResultSection: React.FC<RamalanSifatResultSectionProps>
           </div>
         </div>
       </div>
+      {isWarigaModalOpen && (
+        <WarigaTanggalLahirModal
+          isOpen={isWarigaModalOpen}
+          onClose={() => setWarigaModal(null)}
+          birthDate={birthDateSipil}
+          calendarBirthDate={calendarBirthDate}
+        />
+      )}
     </div>
   );
 };

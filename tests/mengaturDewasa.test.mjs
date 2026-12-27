@@ -22,7 +22,7 @@ const server = await createServer({
 });
 after(async () => server.close());
 
-const { buildCustomRules, buildCustomSearchRequest, readDewasaUrlContext, restoreCustomDraft, summarizeSearchCriteria } = await server.ssrLoadModule('/src/features/mengatur-dewasa/utils/mengaturDewasaUtils.ts');
+const { buildActivitySearchRequest, buildCustomRules, buildCustomSearchRequest, readDewasaUrlContext, restoreCustomDraft, summarizeSearchCriteria } = await server.ssrLoadModule('/src/features/mengatur-dewasa/utils/mengaturDewasaUtils.ts');
 const { MengaturDewasaResults } = await server.ssrLoadModule('/src/features/mengatur-dewasa/components/MengaturDewasaResults.tsx');
 const { MengaturDewasaForm } = await server.ssrLoadModule('/src/features/mengatur-dewasa/components/MengaturDewasaForm.tsx');
 const { MengaturDewasaSummary } = await server.ssrLoadModule('/src/features/mengatur-dewasa/components/MengaturDewasaSummary.tsx');
@@ -67,10 +67,72 @@ test('bulan dan tahun awal menggunakan bulan dan tahun yang berjalan sekarang', 
     mode: 'activity', month: 11, year: '2026', activityId: '',
   });
   const html = renderToString(React.createElement(MengaturDewasaForm, {
-    mode: 'activity', activityId: '', activities: [], activity: null, month: 0, year: '',
+    mode: 'activity', activityId: '', activities: [], activity: null, month: null, year: '',
   }));
   assert.match(html, /<option value="" disabled=""[^>]*>Pilih Bulan<\/option>/);
+  assert.match(html, /<option value="0">Semua Bulan<\/option>/);
   assert.match(html, /placeholder="Masukkan Tahun Target"/);
+  assert.match(html, /id="dewasa-year"[^>]*min="1900"[^>]*max="2100"/);
+});
+
+test('opsi Semua Bulan (month=0) didukung pada mode templat dan kriteria sendiri, termasuk tahun kabisat dan batas 1900-2100', () => {
+  const customRules = buildCustomRules(draft, fields, values).rules;
+
+  assert.deepEqual(buildActivitySearchRequest('17', 0, 2026), {
+    mode: 'activity', activity_id: '17', tanggal_mulai: '2026-01-01', tanggal_selesai: '2026-12-31',
+    include_rejected: false, include_calendar: true,
+  });
+  assert.deepEqual(buildActivitySearchRequest('17', 0, 2028), {
+    mode: 'activity', activity_id: '17', tanggal_mulai: '2028-01-01', tanggal_selesai: '2028-12-31',
+    include_rejected: false, include_calendar: true,
+  });
+  assert.deepEqual(buildCustomSearchRequest(customRules, 0, 2026), {
+    mode: 'custom', custom: customRules, tanggal_mulai: '2026-01-01', tanggal_selesai: '2026-12-31',
+    include_rejected: false, include_calendar: true,
+  });
+  assert.deepEqual(buildCustomSearchRequest(customRules, 0, 2028), {
+    mode: 'custom', custom: customRules, tanggal_mulai: '2028-01-01', tanggal_selesai: '2028-12-31',
+    include_rejected: false, include_calendar: true,
+  });
+  assert.ok(buildActivitySearchRequest('17', 0, 1900));
+  assert.ok(buildActivitySearchRequest('17', 0, 2100));
+  assert.equal(buildActivitySearchRequest('17', 0, 1899), null);
+  assert.equal(buildActivitySearchRequest('17', 0, 2101), null);
+  assert.equal(buildActivitySearchRequest('17', null, 2026), null);
+  assert.equal(buildCustomSearchRequest(customRules, 0, 1899), null);
+  assert.equal(buildCustomSearchRequest(customRules, 0, 2101), null);
+  assert.equal(buildCustomSearchRequest(customRules, null, 2026), null);
+
+  assert.deepEqual(readDewasaUrlContext(new URLSearchParams('mode=activity&month=0&year=2026&activity=17'), '2026-11-06'), {
+    mode: 'activity', month: 0, year: '2026', activityId: '17',
+  });
+  assert.deepEqual(readDewasaUrlContext(new URLSearchParams('mode=custom&month=0&year=2028'), '2026-11-06'), {
+    mode: 'custom', month: 0, year: '2028', activityId: '',
+  });
+
+  const selectedAllMonthsHtml = renderToString(React.createElement(MengaturDewasaForm, {
+    mode: 'custom', activityId: '', activities: [], activity: null, month: 0, year: '2026',
+  }));
+  assert.doesNotMatch(selectedAllMonthsHtml, /<option value="" disabled=""[^>]*>Pilih Bulan<\/option>/);
+  assert.match(selectedAllMonthsHtml, /<option value="0" selected="">Semua Bulan<\/option>/);
+
+  const multiMonthResponse = {
+    data: {
+      mode: 'activity',
+      results: [
+        { tanggal: '2026-01-14', status: 'eligible', eligible: true, matched_recommended: [{ name: 'Amerta Dewa' }], matched_avoid: [] },
+        { tanggal: '2026-05-03', status: 'conflict', eligible: false, matched_recommended: [], matched_avoid: [{ name: 'Kala' }] },
+        { tanggal: '2026-06-19', status: 'no_match', eligible: false, matched_recommended: [], matched_avoid: [] },
+        { tanggal: '2026-12-23', status: 'eligible', eligible: true, matched_recommended: [{ name: 'Dauh Ayu' }], matched_avoid: [] },
+      ],
+    },
+    meta: { request_id: 'all-months', timezone: 'Asia/Makassar', rule_version: 'test', calendar_rule_version: 'test', master_data_version: 'test', evaluated_days: 365, eligible_days: 2, conflict_days: 1 },
+  };
+  const multiMonthHtml = renderToString(React.createElement(MengaturDewasaResults, { response: multiMonthResponse, fields })).replaceAll('<!-- -->', '');
+  assert.match(multiMonthHtml, /14 Januari 2026/);
+  assert.match(multiMonthHtml, /23 Desember 2026/);
+  assert.doesNotMatch(multiMonthHtml, /3 Mei 2026/);
+  assert.doesNotMatch(multiMonthHtml, /19 Juni 2026/);
 });
 
 test('kelompok AND/OR dan avoid-only memakai kontrak backend', () => {

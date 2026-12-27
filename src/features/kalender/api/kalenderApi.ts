@@ -17,7 +17,7 @@ import type { KalenderApiResponse, KalenderHarian } from '../types/kalender.type
 /**
  * Mengambil data kalender Bali lengkap untuk satu tahun Masehi tertentu.
  *
- * @param year Tahun yang diminta (contoh: 2026, rentang didukung 1800 - 2200)
+ * @param year Tahun yang diminta (contoh: 2026, rentang didukung 1900 - 2100)
  * @returns Promise berisi array KalenderHarian (365 atau 366 hari)
  */
 export async function fetchKalenderTahun(year: number): Promise<KalenderHarian[]> {

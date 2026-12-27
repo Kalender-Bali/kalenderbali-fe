@@ -13,7 +13,7 @@ interface MengaturDewasaFormProps {
   activities: DewasaActivitySummary[];
   activity: DewasaActivity | null;
   activityId: string;
-  month: number;
+  month: number | null;
   year: string;
   isActivitiesLoading: boolean;
   activitiesError: Error | null;
@@ -40,6 +40,7 @@ export function MengaturDewasaForm({
   onActivityChange, onMonthChange, onYearChange, onRetryActivities, onRetryActivity, onSubmit,
 }: MengaturDewasaFormProps) {
   const hasRules = Boolean(activity && activity.rules.length > 0);
+  const hasSelectedMonth = month !== null && Number.isInteger(month) && month >= 0 && month <= 12;
   const searchAction = (
     <button
       type="submit"
@@ -81,8 +82,17 @@ export function MengaturDewasaForm({
           <div className={embedded ? '' : mode === 'activity' ? 'xl:col-span-3' : 'xl:col-span-5'}>
             <label htmlFor="dewasa-month" className={labelClass}>Bulan</label>
             <div className="relative">
-              <select id="dewasa-month" value={month || ''} onChange={(e) => onMonthChange(Number(e.target.value))} required className={`${inputClass} appearance-none pr-10 ${!month ? 'text-slate-400! dark:text-slate-400!' : ''}`}>
-                {!month && <option value="" disabled>Pilih Bulan</option>}
+              <select
+                id="dewasa-month"
+                value={hasSelectedMonth ? String(month) : ''}
+                onChange={(e) => {
+                  if (e.target.value !== '') onMonthChange(Number(e.target.value));
+                }}
+                required
+                className={`${inputClass} appearance-none pr-10 ${!hasSelectedMonth ? 'text-slate-400! dark:text-slate-400!' : ''}`}
+              >
+                {!hasSelectedMonth && <option value="" disabled>Pilih Bulan</option>}
+                <option value="0">Semua Bulan</option>
                 {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{getIndoMonthName(i + 1)}</option>)}
               </select>
               <ChevronDown aria-hidden="true" className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -90,7 +100,7 @@ export function MengaturDewasaForm({
           </div>
           <div className={embedded ? '' : mode === 'activity' ? 'xl:col-span-3' : 'xl:col-span-5'}>
             <label htmlFor="dewasa-year" className={labelClass}>Tahun</label>
-            <input id="dewasa-year" type="number" inputMode="numeric" min="1800" max="2200" step="1" required placeholder="Masukkan Tahun Target" value={year} onChange={(e) => onYearChange(e.target.value)} className={`${inputClass} tabular-nums placeholder:text-slate-400`} />
+            <input id="dewasa-year" type="number" inputMode="numeric" min="1900" max="2100" step="1" required placeholder="Masukkan Tahun Target" value={year} onChange={(e) => onYearChange(e.target.value)} className={`${inputClass} tabular-nums placeholder:text-slate-400`} />
           </div>
           {!embedded && <div className="sm:col-span-2 xl:col-span-2">{searchAction}</div>}
         </div>

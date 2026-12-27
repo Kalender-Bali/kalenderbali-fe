@@ -30,6 +30,8 @@ interface CalendarGridProps {
   onSelectedDateMount: (button: HTMLButtonElement | null) => void;
   onPrevMonth: () => void;
   onNextMonth: () => void;
+  canPrevMonth?: boolean;
+  canNextMonth?: boolean;
   onResetToday: () => void;
   canResetToday?: boolean;
 }
@@ -44,6 +46,8 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   onSelectedDateMount,
   onPrevMonth,
   onNextMonth,
+  canPrevMonth = true,
+  canNextMonth = true,
   onResetToday,
   canResetToday = false,
 }) => {
@@ -80,7 +84,8 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
           <button
             type="button"
             onClick={onPrevMonth}
-            className="w-9 h-9 min-w-9 min-h-9 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:bg-slate-200 border border-slate-200/90 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95 [touch-action:manipulation]"
+            disabled={!canPrevMonth}
+            className="w-9 h-9 min-w-9 min-h-9 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:bg-slate-200 border border-slate-200/90 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed [touch-action:manipulation]"
             title="Bulan sebelumnya"
             aria-label="Bulan sebelumnya"
           >
@@ -89,7 +94,8 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
           <button
             type="button"
             onClick={onNextMonth}
-            className="w-9 h-9 min-w-9 min-h-9 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:bg-slate-200 border border-slate-200/90 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95 [touch-action:manipulation]"
+            disabled={!canNextMonth}
+            className="w-9 h-9 min-w-9 min-h-9 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:bg-slate-200 border border-slate-200/90 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed [touch-action:manipulation]"
             title="Bulan berikutnya"
             aria-label="Bulan berikutnya"
           >

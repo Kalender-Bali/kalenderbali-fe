@@ -30,6 +30,8 @@ import {
   getIndoMonthName,
   getTodayWITA,
   getWarigaSummary,
+  MAX_OPERATIONAL_YEAR,
+  MIN_OPERATIONAL_YEAR,
   parseISODate,
 } from '@/features/kalender/utils/calendarUtils';
 import type {
@@ -169,6 +171,9 @@ export function useDashboardData() {
   // ---------------------------------------------------------------------------
   const handlePrevMonth = useCallback(() => {
     setCalendarDate((prev) => {
+      if (prev.year <= MIN_OPERATIONAL_YEAR && prev.month === 1) {
+        return prev;
+      }
       if (prev.month === 1) {
         return { year: prev.year - 1, month: 12 };
       }
@@ -178,6 +183,9 @@ export function useDashboardData() {
 
   const handleNextMonth = useCallback(() => {
     setCalendarDate((prev) => {
+      if (prev.year >= MAX_OPERATIONAL_YEAR && prev.month === 12) {
+        return prev;
+      }
       if (prev.month === 12) {
         return { year: prev.year + 1, month: 1 };
       }
@@ -195,7 +203,7 @@ export function useDashboardData() {
   const holidaysThisYear = useMemo(() => extractTopUpcomingHariRaya(
     rawCalendarDays, todayWITA, calendarYear, calendarMonth, HOLIDAY_LIMIT,
   ), [rawCalendarDays, todayWITA, calendarYear, calendarMonth]);
-  const needsNextHolidayYear = rawCalendarDays.length > 0 && calendarYear < 2200 && holidaysThisYear.length < HOLIDAY_LIMIT;
+  const needsNextHolidayYear = rawCalendarDays.length > 0 && calendarYear < MAX_OPERATIONAL_YEAR && holidaysThisYear.length < HOLIDAY_LIMIT;
   const { kalenderData: nextCalendarYearDays } = useKalenderTahun(calendarYear + 1, undefined, { enabled: needsNextHolidayYear });
   const upcomingHariRaya = useMemo(() => {
     if (!needsNextHolidayYear || !nextCalendarYearDays.length) return holidaysThisYear;
@@ -211,7 +219,7 @@ export function useDashboardData() {
     ? extractTopUpcomingPiodalan(todayYearCalendarDays, purasList, todayWITA, PIODALAN_LIMIT) : [],
   [todayYearCalendarDays, purasList, todayWITA]);
   const needsNextPiodalanYear = todayYearCalendarDays.length > 0 && Boolean(purasList?.length)
-    && todayParsed.year < 2200 && piodalanThisYear.length < PIODALAN_LIMIT;
+    && todayParsed.year < MAX_OPERATIONAL_YEAR && piodalanThisYear.length < PIODALAN_LIMIT;
   const { kalenderData: nextTodayYearCalendarDays, isLoading: isNextPiodalanYearLoading } = useKalenderTahun(
     todayParsed.year + 1, undefined, { enabled: needsNextPiodalanYear },
   );

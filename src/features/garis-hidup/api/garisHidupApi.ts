@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/axios';
+import { getTodayWITA, isOperationalISODate, isValidISODate } from '@/features/kalender/utils/calendarUtils';
 import type {
   GarisHidupRequest,
   GarisHidupProfileResult,
@@ -43,16 +44,30 @@ function validateGarisHidupPayload(payload: GarisHidupRequest): void {
     throw new Error('Jumlah peserta maksimal 5 orang.');
   }
 
+  const todayWITA = getTodayWITA();
   for (let i = 0; i < payload.peserta.length; i++) {
     const p = payload.peserta[i];
     const indexLabel = `Peserta ${i + 1}`;
+    const birthDate = p.tanggal_lahir?.trim() ?? '';
 
-    if (!p.tanggal_lahir || p.tanggal_lahir.trim() === '') {
+    if (!birthDate) {
       throw new Error(`Tanggal lahir untuk ${indexLabel} wajib diisi.`);
     }
 
-    if (!DATE_ISO_REGEX.test(p.tanggal_lahir.trim())) {
+    if (!DATE_ISO_REGEX.test(birthDate)) {
       throw new Error(`Format tanggal lahir ${indexLabel} harus YYYY-MM-DD.`);
+    }
+
+    if (!isValidISODate(birthDate)) {
+      throw new Error(`Tanggal lahir ${indexLabel} tidak valid secara kalender.`);
+    }
+
+    if (!isOperationalISODate(birthDate)) {
+      throw new Error(`Tahun lahir ${indexLabel} harus berada di antara 1900 hingga 2100.`);
+    }
+
+    if (birthDate > todayWITA) {
+      throw new Error(`Tanggal lahir ${indexLabel} tidak boleh melebihi hari ini.`);
     }
 
     if (p.nama && p.nama.trim().length > 100) {
@@ -110,7 +125,7 @@ export async function searchGarisHidup(
     // ========================================================================
     // Ekstraksi pesan kesalahan ramah pengguna dari error envelope server Go:
     // Contoh error: "peserta 2: tanggal lahir tidak boleh di masa depan",
-    // "tahun kelahiran di luar rentang 1800-2200", dsb.
+    // "tahun kelahiran di luar rentang 1900-2100", dsb.
 
     const err = error as {
       response?: {

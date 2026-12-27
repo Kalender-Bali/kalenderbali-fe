@@ -12,7 +12,7 @@ const server = await createServer({
   server: { middlewareMode: true, ws: false }, appType: 'custom',
 });
 after(() => server.close());
-const { isValidISODate, getTodayWITA } = await server.ssrLoadModule('/src/features/kalender/utils/calendarUtils.ts');
+const { isOperationalISODate, isValidISODate, getTodayWITA } = await server.ssrLoadModule('/src/features/kalender/utils/calendarUtils.ts');
 const { default: CalendarPage } = await server.ssrLoadModule('/src/features/kalender/pages/CalendarPage.tsx');
 const { DashboardHero } = await server.ssrLoadModule('/src/features/dashboard/components/DashboardHero.tsx');
 
@@ -46,8 +46,15 @@ test('validasi sipil cocok dengan kalender Gregorian pada seluruh tahun API 1800
   }
 });
 
+test('batas operasional tanggal 1900-01-01 s.d. 2100-12-31 inklusif ditegakkan', () => {
+  assert.equal(isOperationalISODate('1899-12-31'), false);
+  assert.equal(isOperationalISODate('1900-01-01'), true);
+  assert.equal(isOperationalISODate('2100-12-31'), true);
+  assert.equal(isOperationalISODate('2101-01-01'), false);
+});
+
 test('URL tanggal tidak valid berhenti sebelum hook data dan panel kalender dijalankan', () => {
-  for (const date of ['2026-02-30', '2026-02-29', '2100-02-29', '2026-13-01', '2026-04-31', '', 'invalid']) {
+  for (const date of ['2026-02-30', '2026-02-29', '2100-02-29', '2026-13-01', '2026-04-31', '1899-12-31', '2101-01-01', '', 'invalid']) {
     // Deliberately no QueryClientProvider: mounting calendar data hooks here
     // would throw instead of rendering the input validation state.
     const html = renderToStaticMarkup(React.createElement(MemoryRouter, {
@@ -55,7 +62,7 @@ test('URL tanggal tidak valid berhenti sebelum hook data dan panel kalender dija
     }, React.createElement(CalendarPage)));
     assert.match(html, /Tanggal kalender tidak valid/);
     assert.match(html, /Buka kalender hari ini/);
-    assert.doesNotMatch(html, /30 Februari|Detail tanggal|Unduh \.ics|Piodalan hari ini/);
+    assert.doesNotMatch(html, /30 Februari|Detail tanggal|Unduh PDF|Piodalan hari ini/);
   }
 });
 
@@ -72,7 +79,7 @@ test('tanggal valid, tahun kabisat, dan URL tanpa parameter tetap membuka kalend
       }, React.createElement(CalendarPage))));
       assert.doesNotMatch(html, /Tanggal kalender tidak valid/);
       assert.match(html, /Detail tanggal/);
-      assert.match(html, /Unduh \.ics/);
+      assert.match(html, /Unduh PDF/);
       assert.ok(html.includes(`>${Number(selected.slice(8, 10))}</span>`), selected);
       assert.match(html, /<button\b[^>]*aria-label="\d+ \S+ \d{4}"[^>]*aria-pressed="true"/, selected);
       assert.equal((html.match(/aria-pressed="true"/g) ?? []).length, 1, selected);

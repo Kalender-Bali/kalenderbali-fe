@@ -3,16 +3,20 @@ import type { CriteriaDraftGroup, CriteriaDraftItem, CustomCriteriaDraft, Dewasa
 
 let nextDraftId = 0;
 
+export const ALL_MONTHS_VALUE = 0;
+
 // URL hanya membawa konteks navigasi; kriteria pribadi tetap di state lokal.
 export function readDewasaUrlContext(params: URLSearchParams, today: string = getTodayWITA()) {
   const [todayYear, todayMonth] = today.split('-').map(Number);
-  const month = Number(params.get('month'));
-  const year = Number(params.get('year'));
+  const rawMonth = params.get('month');
+  const month = rawMonth !== null && rawMonth.trim() !== '' ? Number(rawMonth) : Number.NaN;
+  const rawYear = params.get('year');
+  const year = rawYear !== null && rawYear.trim() !== '' ? Number(rawYear) : Number.NaN;
   const activity = params.get('activity') || '';
   return {
     mode: params.get('mode') === 'custom' ? 'custom' as const : 'activity' as const,
-    month: Number.isInteger(month) && month >= 1 && month <= 12 ? month : todayMonth,
-    year: String(Number.isInteger(year) && year >= 1800 && year <= 2200 ? year : todayYear),
+    month: Number.isInteger(month) && month >= ALL_MONTHS_VALUE && month <= 12 ? month : todayMonth,
+    year: String(Number.isInteger(year) && year >= 1900 && year <= 2100 ? year : todayYear),
     activityId: /^[1-9]\d{0,19}$/.test(activity) ? activity : '',
   };
 }
@@ -103,7 +107,7 @@ export function buildCustomRules(
   return { rules: { recommended_any: recommended.map((all) => ({ all })), avoid_any: avoid.map((all) => ({ all })) }, error: null };
 }
 
-export function buildCustomSearchRequest(rules: DewasaCustomRules, month: number, year: number): MengaturDewasaSearchRequest | null {
+export function buildCustomSearchRequest(rules: DewasaCustomRules, month: number | null, year: number): MengaturDewasaSearchRequest | null {
   const range = buildMonthRange(month, year);
   if (!range) return null;
   return { mode: 'custom', custom: rules, ...range };
@@ -142,9 +146,18 @@ export function summarizeSearchCriteria(
 }
 
 // Rentang memakai tanggal sipil saja; backend menghitung aturan kalender Bali.
-function buildMonthRange(month: number, year: number) {
-  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 1800 || year > 2200) {
+// Nilai month === 0 mewakili "Semua Bulan" (1 Januari s.d. 31 Desember tahun pilihan).
+function buildMonthRange(month: number | null, year: number) {
+  if (month === null || !Number.isInteger(month) || month < ALL_MONTHS_VALUE || month > 12 || !Number.isInteger(year) || year < 1900 || year > 2100) {
     return null;
+  }
+  if (month === ALL_MONTHS_VALUE) {
+    return {
+      tanggal_mulai: toISODateString(year, 1, 1),
+      tanggal_selesai: toISODateString(year, 12, 31),
+      include_rejected: false,
+      include_calendar: true,
+    };
   }
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return {
@@ -155,7 +168,7 @@ function buildMonthRange(month: number, year: number) {
   };
 }
 
-export function buildActivitySearchRequest(activityId: string, month: number, year: number): MengaturDewasaSearchRequest | null {
+export function buildActivitySearchRequest(activityId: string, month: number | null, year: number): MengaturDewasaSearchRequest | null {
   const range = buildMonthRange(month, year);
   if (!range || !/^[1-9]\d{0,19}$/.test(activityId)) return null;
   return { mode: 'activity', activity_id: activityId, ...range };

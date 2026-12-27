@@ -192,7 +192,10 @@ test('semua bulan memakai satu rentang Go dan awal/akhir bulan mengikuti tahun k
     include_calendar: true, include_rejected: false,
   });
   assert.equal(buildRubrikSearch(rules, 2, 2028).tanggal_selesai, '2028-02-29');
-  assert.equal(buildRubrikSearch(rules, 0, 2201), null);
+  assert.ok(buildRubrikSearch(rules, 0, 1900));
+  assert.ok(buildRubrikSearch(rules, 0, 2100));
+  assert.equal(buildRubrikSearch(rules, 0, 1899), null);
+  assert.equal(buildRubrikSearch(rules, 0, 2101), null);
 });
 
 test('filter tambahan menyaring fakta kalender dan beririsan dengan tanggal kegiatan dari Go', () => {

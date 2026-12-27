@@ -30,7 +30,7 @@ import {
   createDateBadge,
 } from '../utils/piodalanUtils';
 import { fetchKalenderTahun } from '@/features/kalender/api/kalenderApi';
-import { matchPurasForDay, normalizeCalendarString } from '@/features/kalender/utils/calendarUtils';
+import { isOperationalYear, matchPurasForDay, normalizeCalendarString } from '@/features/kalender/utils/calendarUtils';
 
 /**
  * ==============================================================================
@@ -108,8 +108,13 @@ export function usePiodalanSearch(
   // Ambil data cache master seluruh 461 pura dari database resmi PostgreSQL
   const { data: puras = [], isLoading: isPurasLoading, error: purasError, refetch: refetchPuras } = useAllPuras();
 
-  // Tahun target pencarian (default tahun berjalan WITA)
-  const targetYear = filter?.tahun ? Number(filter.tahun) : Number(getTodayWITA().slice(0, 4));
+  // Tahun target pencarian (distinguish omitted vs explicit invalid numeric input)
+  const rawTahun = filter?.tahun;
+  const hasExplicitTahun = rawTahun !== undefined && rawTahun !== null && String(rawTahun).trim() !== '';
+  const targetYear = hasExplicitTahun
+    ? (/^\d+$/.test(String(rawTahun).trim()) ? Number(String(rawTahun).trim()) : Number.NaN)
+    : Number(getTodayWITA().slice(0, 4));
+  const isTargetYearValid = isOperationalYear(targetYear);
 
   // Ambil data kalender 365 hari tahun target untuk mesin komputasi pencocokan hybrid deterministik
   const { data: kalenderData = [], isLoading: isKalenderLoading, error: kalenderError, refetch: refetchKalender } = useReadQuery({
@@ -118,7 +123,7 @@ export function usePiodalanSearch(
     staleTime: Infinity,
     gcTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,
-    enabled: enabled && Boolean(filter),
+    enabled: enabled && Boolean(filter) && isTargetYearValid,
   });
 
   // Buat indeks pemetaan instan (Map O(1)) berdasarkan ID pura untuk pengayaan profil kartu
@@ -134,9 +139,9 @@ export function usePiodalanSearch(
 
   // 1. Ekstraksi dan sanitasi parameter pencarian untuk dikirim ke backend Go
   const searchParams: PiodalanSearchParams | null = useMemo(() => {
-    if (!enabled || !filter) return null;
+    if (!enabled || !filter || !isTargetYearValid) return null;
 
-    const tahun = filter.tahun ? Number(filter.tahun) : targetYear;
+    const tahun = targetYear;
 
     // Mode Wewaran (Siklus Pawukon 210 hari)
     if (filter.tab === 'wewaran') {
@@ -182,7 +187,7 @@ export function usePiodalanSearch(
     }
 
     return null;
-  }, [enabled, filter, targetYear, puras]);
+  }, [enabled, filter, isTargetYearValid, targetYear, puras]);
 
   // 2. Pemanggilan API backend Go secara asinkron menggunakan TanStack Query
   const {

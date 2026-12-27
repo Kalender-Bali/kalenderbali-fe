@@ -7,14 +7,16 @@ import { AlertCircle } from 'lucide-react';
 import { EASE_SMOOTH } from '@/lib/animations';
 import { useKalenderTahun, useMonthlyPiodalan } from '../hooks/useKalender';
 import {
-  exportHariRayaToICS,
   generateMonthGrid,
   getTodayWITA,
-  isValidISODate,
+  isOperationalISODate,
+  MAX_OPERATIONAL_YEAR,
+  MIN_OPERATIONAL_YEAR,
   parseISODate,
   toISODateString,
 } from '../utils/calendarUtils';
 import { CalendarHeader } from '../components/CalendarHeader';
+import { CalendarDownloadPdfModal } from '../components/CalendarDownloadPdfModal';
 import { CalendarHero } from '../components/CalendarHero';
 import { CalendarGrid } from '../components/CalendarGrid';
 import { CalendarInspector } from '../components/CalendarInspector';
@@ -45,8 +47,8 @@ export default function CalendarPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawDate = searchParams.get('date');
 
-  // Stop before mounting calendar hooks, grids, or details for an invalid URL.
-  if (rawDate !== null && !isValidISODate(rawDate)) {
+  // Stop before mounting calendar hooks, grids, or details for an invalid or out-of-range URL.
+  if (rawDate !== null && !isOperationalISODate(rawDate)) {
     return (
       <div className="space-y-6 w-full max-w-[1560px] mx-auto pb-12">
         <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight">Kalender Bali</h1>
@@ -56,7 +58,7 @@ export default function CalendarPage() {
             <div className="space-y-1.5">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900">Tanggal kalender tidak valid</h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Tanggal pada tautan ini tidak ada atau formatnya tidak sesuai. Gunakan tanggal Masehi yang valid.
+                Tanggal pada tautan ini tidak ada, formatnya tidak sesuai, atau berada di luar rentang operasional 1900–2100.
               </p>
             </div>
           </div>
@@ -84,8 +86,9 @@ function CalendarContent() {
   const navigate = useNavigate();
   const dateToFocus = useRef<string | null>(null);
 
-  // State lokal modal dialog rincian hari (dibuka saat tombol "Lihat detail hari" diklik)
+  // State lokal modal dialog rincian hari & unduh PDF
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [reminder, setReminder] = useState<{ holiday: HariRayaItem; date: string } | null>(null);
 
   // -------------------------------------------------------------------------
@@ -189,11 +192,14 @@ function CalendarContent() {
   // 4. ACTION HANDLERS (NAVIGASI & AKSI)
   // -------------------------------------------------------------------------
 
+  const canPrevMonth = activeYear > MIN_OPERATIONAL_YEAR || activeMonth > 1;
+  const canNextMonth = activeYear < MAX_OPERATIONAL_YEAR || activeMonth < 12;
+
   /**
    * Mengubah tanggal terpilih dan menyinkronkannya langsung ke parameter URL.
    */
   const handleSelectDate = (newDateStr: string, restoreFocus = false) => {
-    if (!isValidISODate(newDateStr)) return;
+    if (!isOperationalISODate(newDateStr)) return;
     dateToFocus.current = restoreFocus ? newDateStr : null;
     setSearchParams({ date: newDateStr });
   };
@@ -206,9 +212,10 @@ function CalendarContent() {
   };
 
   /**
-   * Navigasi ke bulan sebelumnya.
+   * Navigasi ke bulan sebelumnya (terbatas pada rentang operasional 1900–2100).
    */
   const handlePrevMonth = () => {
+    if (!canPrevMonth) return;
     let newYear = activeYear;
     let newMonth = activeMonth - 1;
     if (newMonth < 1) {
@@ -220,9 +227,10 @@ function CalendarContent() {
   };
 
   /**
-   * Navigasi ke bulan berikutnya.
+   * Navigasi ke bulan berikutnya (terbatas pada rentang operasional 1900–2100).
    */
   const handleNextMonth = () => {
+    if (!canNextMonth) return;
     let newYear = activeYear;
     let newMonth = activeMonth + 1;
     if (newMonth > 12) {
@@ -234,10 +242,10 @@ function CalendarContent() {
   };
 
   /**
-   * Mengunduh berkas iCal (.ics) untuk seluruh hari raya di bulan aktif.
+   * Membuka modal pilihan periode & tahun untuk mengunduh Kalender Bali dalam format PDF.
    */
-  const handleDownloadICS = () => {
-    exportHariRayaToICS(activeYear, activeMonth, currentMonthDays);
+  const handleDownloadPDF = () => {
+    setIsPdfModalOpen(true);
   };
 
   /**
@@ -249,7 +257,7 @@ function CalendarContent() {
 
   if (isLoading) return (
     <div className="space-y-6">
-      <CalendarHeader onDownloadICS={handleDownloadICS} isLoading />
+      <CalendarHeader onDownloadPDF={handleDownloadPDF} isLoading />
       <DataSkeleton label="Memuat ringkasan kalender..." className="h-44" />
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8 rounded-2xl border border-slate-200/90 bg-white dark:bg-slate-900 p-6" role="status" aria-label="Memuat kalender..." aria-busy="true">
@@ -275,7 +283,7 @@ function CalendarContent() {
       {/* 1. HEADER HALAMAN & TOMBOL AKSI CEPAT                     */}
       {/* ========================================================= */}
       <CalendarHeader
-        onDownloadICS={handleDownloadICS}
+        onDownloadPDF={handleDownloadPDF}
         isLoading={isLoading}
       />
 
@@ -316,6 +324,8 @@ function CalendarContent() {
             }}
             onPrevMonth={handlePrevMonth}
             onNextMonth={handleNextMonth}
+            canPrevMonth={canPrevMonth}
+            canNextMonth={canNextMonth}
             onResetToday={handleResetToday}
             canResetToday={selectedDate !== todayWITA}
           />
@@ -361,6 +371,15 @@ function CalendarContent() {
           setReminder({ holiday, date: selectedDate });
         }}
       />
+      {isPdfModalOpen && (
+        <CalendarDownloadPdfModal
+          key={`${activeYear}-${activeMonth}`}
+          activeYear={activeYear}
+          activeMonth={activeMonth}
+          activeYearData={kalenderData}
+          onClose={() => setIsPdfModalOpen(false)}
+        />
+      )}
       {reminder && <PengingatHariRayaCalendarDialog key={`${reminder.holiday.id}:${reminder.date}`} holiday={reminder.holiday} date={reminder.date} onClose={() => { setReminder(null); setIsDetailModalOpen(true); }} />}
     </motion.div>
   );

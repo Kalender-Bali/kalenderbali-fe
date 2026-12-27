@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useReadQuery } from '@/lib/useReadQuery';
 import { fetchKalenderTahun } from '@/features/kalender/api/kalenderApi';
-import { getTodayWITA } from '@/features/kalender/utils/calendarUtils';
+import { getTodayWITA, isOperationalYear, MAX_OPERATIONAL_YEAR } from '@/features/kalender/utils/calendarUtils';
 import {
   fetchMasterHariRaya,
   searchHariRayaSpesifik,
@@ -100,9 +100,10 @@ export function useMasterHariRaya() {
  * @param year Tahun yang dievaluasi (contoh: 2026)
  * @param activeMonth Bulan aktif (1 s.d. 12, default: 9 / September)
  */
-export function useHariRayaData(year: number, activeMonth: number = 9) {
+export function useHariRayaData(year: number, activeMonth: number = 9, enabled: boolean = true) {
   const queryClient = useQueryClient();
   const todayDate = useMemo(() => getTodayWITA(), []);
+  const canQueryCalendar = enabled && isOperationalYear(year);
 
   // 1. Ambil data master hari raya untuk melengkapi deskripsi
   const { masterList, masterMap, isLoading: isLoadingMaster } = useMasterHariRaya();
@@ -117,6 +118,7 @@ export function useHariRayaData(year: number, activeMonth: number = 9) {
   } = useReadQuery({
     queryKey: ['kalender', year],
     queryFn: () => fetchKalenderTahun(year),
+    enabled: canQueryCalendar,
     staleTime: Infinity,
     gcTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,
@@ -125,7 +127,7 @@ export function useHariRayaData(year: number, activeMonth: number = 9) {
 
   // 3. Silent Background Prefetching Tahun Berikutnya (fe_strategy.md Bab 4)
   useEffect(() => {
-    if (rawCalendarDays.length > 0 && activeMonth >= 11 && year < 2200) {
+    if (canQueryCalendar && rawCalendarDays.length > 0 && activeMonth >= 11 && year < MAX_OPERATIONAL_YEAR) {
       const nextYear = year + 1;
       queryClient.prefetchQuery({
         queryKey: ['kalender', nextYear],
@@ -133,7 +135,7 @@ export function useHariRayaData(year: number, activeMonth: number = 9) {
         staleTime: Infinity,
       });
     }
-  }, [year, activeMonth, queryClient, rawCalendarDays.length]);
+  }, [canQueryCalendar, year, activeMonth, queryClient, rawCalendarDays.length]);
 
   // 4. Ekstrak seluruh kartu hari raya sepanjang tahun (Semua 12 Bulan)
   const allCards = useMemo(() => {

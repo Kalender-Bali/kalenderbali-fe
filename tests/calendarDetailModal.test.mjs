@@ -52,6 +52,30 @@ test('modal membedakan padewasan kosong dan data hari yang belum tersedia', () =
   assert.doesNotMatch(unavailable, /Tidak ada rincian padewasan pada tanggal ini/);
 });
 
+test('modal detail menampilkan Lintang pada rincian wariga ketika tersedia', () => {
+  const html = render({
+    tanggal: '1999-12-31',
+    wewaran: {
+      ekawara: { nama: '-' },
+      dwiwara: { nama: 'Menga' },
+      triwara: { nama: 'Beteng' },
+      caturwara: { nama: 'Laba' },
+      pancawara: { nama: 'Kliwon' },
+      sadwara: { nama: 'Maulu' },
+      saptawara: { nama: 'Sukra' },
+      astawara: { nama: 'Brahma' },
+      sangawara: { nama: 'Urungan' },
+      dasawara: { nama: 'Raja' },
+      wuku: { nama: 'Klawu' },
+      lintang: { nama: 'Udang' },
+    },
+    padewasan: [],
+  });
+  assert.match(html, /10 Wewaran Lengkap, Wuku &amp; Lintang/);
+  assert.match(html, /Lintang/);
+  assert.match(html, /Udang/);
+});
+
 test('tanggal tanpa Hari Raya tidak menampilkan tombol pengingat', () => {
   assert.doesNotMatch(render({ tanggal: dateString, hari_raya: [], padewasan: [] }), /Tambah pengingat/);
 });

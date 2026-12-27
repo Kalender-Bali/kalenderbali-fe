@@ -1,5 +1,6 @@
 import { toApiError } from '@/lib/apiError';
 import { apiClient } from '@/lib/axios';
+import { getTodayWITA, isOperationalISODate, isValidISODate } from '@/features/kalender/utils/calendarUtils';
 import type {
   JodohRequest,
   JodohData,
@@ -38,20 +39,48 @@ const DATE_ISO_REGEX = /^\d{4}-\d{2}-\d{2}$/;
  * guna memberikan umpan balik instan tanpa membebani server Go.
  */
 function validateJodohPayload(payload: JodohRequest): void {
-  if (!payload.diri?.tanggal_lahir || payload.diri.tanggal_lahir.trim() === '') {
+  const todayWITA = getTodayWITA();
+
+  const diriDate = payload.diri?.tanggal_lahir?.trim() ?? '';
+  if (!diriDate) {
     throw new Error('Tanggal lahir Anda wajib diisi.');
   }
 
-  if (!DATE_ISO_REGEX.test(payload.diri.tanggal_lahir.trim())) {
+  if (!DATE_ISO_REGEX.test(diriDate)) {
     throw new Error('Format tanggal lahir Anda harus YYYY-MM-DD.');
   }
 
-  if (!payload.pasangan?.tanggal_lahir || payload.pasangan.tanggal_lahir.trim() === '') {
+  if (!isValidISODate(diriDate)) {
+    throw new Error('Tanggal lahir Anda tidak valid secara kalender.');
+  }
+
+  if (!isOperationalISODate(diriDate)) {
+    throw new Error('Tahun lahir Anda harus berada di antara 1900 hingga 2100.');
+  }
+
+  if (diriDate > todayWITA) {
+    throw new Error('Tanggal lahir Anda tidak boleh melebihi hari ini.');
+  }
+
+  const pasanganDate = payload.pasangan?.tanggal_lahir?.trim() ?? '';
+  if (!pasanganDate) {
     throw new Error('Tanggal lahir pasangan wajib diisi.');
   }
 
-  if (!DATE_ISO_REGEX.test(payload.pasangan.tanggal_lahir.trim())) {
+  if (!DATE_ISO_REGEX.test(pasanganDate)) {
     throw new Error('Format tanggal lahir pasangan harus YYYY-MM-DD.');
+  }
+
+  if (!isValidISODate(pasanganDate)) {
+    throw new Error('Tanggal lahir pasangan tidak valid secara kalender.');
+  }
+
+  if (!isOperationalISODate(pasanganDate)) {
+    throw new Error('Tahun lahir pasangan harus berada di antara 1900 hingga 2100.');
+  }
+
+  if (pasanganDate > todayWITA) {
+    throw new Error('Tanggal lahir pasangan tidak boleh melebihi hari ini.');
   }
 }
 
@@ -106,7 +135,7 @@ export async function searchJodoh(payload: JodohRequest): Promise<JodohData> {
     // BLOK 3: PENANGANAN KESALAHAN RESPON DARI BACKEND GO
     // ------------------------------------------------------------------------
     // Ekstraksi pesan kesalahan ramah pengguna dari error envelope server Go:
-    // Contoh error: "tahun kelahiran di luar rentang 1800-2200", "tanggal masa depan", dll.
+    // Contoh error: "tahun kelahiran di luar rentang 1900-2100", "tanggal masa depan", dll.
 
     if (error?.response?.data?.error?.message) {
       const errObj = error.response.data.error;
